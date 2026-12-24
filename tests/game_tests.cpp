@@ -57,6 +57,30 @@ int main() {
         verifyFleet(extended.enemyBoard(), 15, true);
     }
 
+
+    // Manual placement rejects overlap, adjacency and out-of-bounds positions.
+    naval::Match manual(10, true);
+    assert(!manual.playerPlacementComplete());
+    assert(manual.nextPlayerShipSize() == 4);
+    assert(manual.remainingPlayerShips() == 10);
+    assert(!manual.canPlacePlayerShip({8,8}, true));
+    assert(manual.placePlayerShip({0,0}, true));
+    assert(manual.nextPlayerShipSize() == 3);
+    assert(!manual.canPlacePlayerShip({1,0}, true));
+    assert(!manual.canPlacePlayerShip({0,3}, true));
+    assert(manual.canPlacePlayerShip({3,0}, true));
+    assert(manual.placePlayerShip({3,0}, true));
+    assert(manual.remainingPlayerShips() == 8);
+    manual.autoPlaceRemainingPlayerShips();
+    assert(manual.playerPlacementComplete());
+    verifyFleet(manual.playerBoard(), 10, false);
+
+    naval::Match manualExtended(15, true);
+    assert(manualExtended.nextPlayerShipSize() == 5);
+    manualExtended.autoPlaceRemainingPlayerShips();
+    assert(manualExtended.playerPlacementComplete());
+    verifyFleet(manualExtended.playerBoard(), 15, true);
+
     naval::Match match(10);
     const auto& enemy = match.enemyBoard();
     int shots = 0;
