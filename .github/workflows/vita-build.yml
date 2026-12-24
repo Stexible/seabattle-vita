@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "tests/**"
       - "include/**"
       - "CMakeLists.txt"
       - "vita.cmake"
@@ -33,6 +34,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake git python3 fonts-dejavu-core
+
+      - name: Test native game model
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Wpedantic tests/game_tests.cpp -o /tmp/game-tests
+          /tmp/game-tests
 
       - name: Bootstrap VitaSDK
         env:
