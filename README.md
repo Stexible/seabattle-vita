@@ -37,13 +37,13 @@ vdpm install sdl2
 Build:
 
 ```sh
-cmake -S vita -B vita/build \
+cmake -S . -B build \
   -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
   -DCMAKE_BUILD_TYPE=Release
-cmake --build vita/build --parallel
+cmake --build build --parallel
 ```
 
-The output VPK is generated in `vita/build/NavalStrikeVita.vpk`.
+The output VPK is generated in `build/NavalStrikeVita.vpk`.
 
 ## Controls (initial prototype)
 
