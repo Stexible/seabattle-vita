@@ -28,7 +28,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(SDL2 REQUIRED)
 find_package(SDL2_ttf REQUIRED)
 
-find_file(VITA_FONT_FILE DejaVuSans.ttf PATHS /usr/share/fonts/truetype/dejavu NO_DEFAULT_PATH)
+find_file(VITA_FONT_FILE DejaVuSans.ttf PATHS /usr/share/fonts/truetype/dejavu NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 if(NOT VITA_FONT_FILE)
     message(FATAL_ERROR "DejaVuSans.ttf not found. Install fonts-dejavu-core.")
 endif()
