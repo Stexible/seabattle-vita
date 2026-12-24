@@ -79,5 +79,5 @@ vita_create_self(eboot.bin navalstrike)
 vita_create_vpk(NavalStrikeVita.vpk ${VITA_TITLEID} eboot.bin
     VERSION ${VITA_VERSION}
     NAME "${VITA_APP_NAME}"
-    FILE assets/DejaVuSans.ttf ${VITA_FONT_FILE}
+    FILE ${VITA_FONT_FILE} assets/DejaVuSans.ttf
 )
