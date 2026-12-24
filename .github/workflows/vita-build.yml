@@ -2,9 +2,8 @@ name: PS Vita build
 
 on:
   push:
-    branches: [vita-port]
+    branches: [main]
     paths:
-      - "vita/**"
       - ".github/workflows/vita-build.yml"
   pull_request:
     branches: [main]
@@ -43,16 +42,16 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S vita -B vita/build \
+          cmake -S . -B build \
             -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
             -DCMAKE_BUILD_TYPE=Release
 
       - name: Build VPK
-        run: cmake --build vita/build --parallel 2
+        run: cmake --build build --parallel 2
 
       - name: Upload VPK
         uses: actions/upload-artifact@v4
         with:
           name: naval-strike-vita-vpk
-          path: vita/build/NavalStrikeVita.vpk
+          path: build/NavalStrikeVita.vpk
           if-no-files-found: error
