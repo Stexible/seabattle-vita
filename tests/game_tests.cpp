@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <set>
 
 static void verifyFleet(const naval::Board& board, int size, bool extended) {
@@ -10,6 +11,7 @@ static void verifyFleet(const naval::Board& board, int size, bool extended) {
         : std::vector<int>{4,3,3,2,2,2,1,1,1,1};
     assert(board.ships.size() == expected.size());
     std::set<int> occupied;
+    std::map<int, std::size_t> owner;
     for (std::size_t i = 0; i < board.ships.size(); ++i) {
         const auto& ship = board.ships[i];
         assert(ship.size == expected[i]);
@@ -27,6 +29,7 @@ static void verifyFleet(const naval::Board& board, int size, bool extended) {
             }
             const int key = p.row * size + p.col;
             assert(occupied.insert(key).second);
+            owner[key] = i;
         }
     }
     for (const auto& ship : board.ships) {
@@ -36,7 +39,8 @@ static void verifyFleet(const naval::Board& board, int size, bool extended) {
                     const int r = p.row + dr, c = p.col + dc;
                     if (r < 0 || c < 0 || r >= size || c >= size) continue;
                     if (r == p.row && c == p.col) continue;
-                    assert(board.cells[r][c] != 1);
+                    const int neighbor = r * size + c;
+                    if (owner.count(neighbor)) assert(owner.at(neighbor) == owner.at(p.row * size + p.col));
                 }
             }
         }
