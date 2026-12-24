@@ -41,12 +41,16 @@ struct ShotResult {
 
 class Match {
 public:
-    explicit Match(int boardSize)
+    explicit Match(int boardSize, bool manualPlayerPlacement = false)
         : size_(boardSize), extended_(boardSize == 15), rng_(std::random_device{}()) {
         if (size_ != 10 && size_ != 15) throw std::invalid_argument("Board size must be 10 or 15");
         resetBoard(player_);
         resetBoard(enemy_);
-        placeFleet(player_);
+        if (manualPlayerPlacement) {
+            placementSizes_ = fleet();
+        } else {
+            placeFleet(player_);
+        }
         placeFleet(enemy_);
     }
 
@@ -57,6 +61,43 @@ public:
     bool playerWon() const { return playerWon_; }
     const Board& playerBoard() const { return player_; }
     const Board& enemyBoard() const { return enemy_; }
+    bool playerPlacementComplete() const { return placementSizes_.empty(); }
+    int nextPlayerShipSize() const { return placementSizes_.empty() ? 0 : placementSizes_.front(); }
+    std::size_t remainingPlayerShips() const { return placementSizes_.size(); }
+
+    bool canPlacePlayerShip(Cell start, bool horizontal) const {
+        if (placementSizes_.empty()) return false;
+        std::vector<Cell> cells;
+        const int shipSize = placementSizes_.front();
+        for (int i = 0; i < shipSize; ++i)
+            cells.push_back(horizontal ? Cell{start.row, start.col + i}
+                                       : Cell{start.row + i, start.col});
+        return canPlace(player_, cells);
+    }
+
+    bool placePlayerShip(Cell start, bool horizontal) {
+        if (!canPlacePlayerShip(start, horizontal)) return false;
+        Ship ship;
+        const std::size_t index = player_.ships.size();
+        ship.id = std::to_string(placementSizes_.front()) + "_" + std::to_string(index);
+        ship.size = placementSizes_.front();
+        for (int i = 0; i < ship.size; ++i) {
+            Cell p = horizontal ? Cell{start.row, start.col + i}
+                                : Cell{start.row + i, start.col};
+            ship.cells.push_back(p);
+            player_.cells[p.row][p.col] = 1;
+        }
+        player_.ships.push_back(std::move(ship));
+        placementSizes_.erase(placementSizes_.begin());
+        return true;
+    }
+
+    void autoPlaceRemainingPlayerShips() {
+        if (placementSizes_.empty()) return;
+        if (!placeRecursive(player_, placementSizes_, 0))
+            throw std::runtime_error("Could not place remaining player fleet");
+        placementSizes_.clear();
+    }
 
     ShotResult playerShoot(Cell cell) {
         if (over_ || !playerTurn_) return {};
@@ -121,6 +162,7 @@ private:
     Board enemy_;
     std::mt19937 rng_;
     std::vector<Cell> aiTargets_;
+    std::vector<int> placementSizes_;
 
     int key(Cell c) const { return c.row * size_ + c.col; }
     bool inBounds(Cell c) const {
