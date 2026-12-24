@@ -75,7 +75,7 @@ public:
         while (!aiTargets_.empty()) {
             Cell c = aiTargets_.back();
             aiTargets_.pop_back();
-            if (inBounds(c) && !aiTried_.count(key(c)) && player_.fired.count(key(c)) == 0)
+            if (inBounds(c) && enemy_.fired.count(key(c)) == 0 && player_.cells[c.row][c.col] != 2 && player_.cells[c.row][c.col] != 3 && player_.cells[c.row][c.col] != 4)
                 return c;
         }
 
@@ -83,14 +83,14 @@ public:
         for (int r = 0; r < size_; ++r) {
             for (int c = 0; c < size_; ++c) {
                 Cell p{r, c};
-                if (player_.fired.count(key(p)) == 0 && ((r + c) % 2 == 0))
+                if (enemy_.fired.count(key(p)) == 0 && player_.cells[r][c] != 2 && player_.cells[r][c] != 3 && player_.cells[r][c] != 4 && ((r + c) % 2 == 0))
                     candidates.push_back(p);
             }
         }
         if (candidates.empty()) {
             for (int r = 0; r < size_; ++r)
                 for (int c = 0; c < size_; ++c)
-                    if (player_.fired.count(key({r,c})) == 0) candidates.push_back({r,c});
+                    if (enemy_.fired.count(key({r,c})) == 0 && player_.cells[r][c] != 2 && player_.cells[r][c] != 3 && player_.cells[r][c] != 4) candidates.push_back({r,c});
         }
         if (candidates.empty()) return {-1, -1};
         std::shuffle(candidates.begin(), candidates.end(), rng_);
@@ -121,7 +121,6 @@ private:
     Board enemy_;
     std::mt19937 rng_;
     std::vector<Cell> aiTargets_;
-    std::set<int> aiTried_;
 
     int key(Cell c) const { return c.row * size_ + c.col; }
     bool inBounds(Cell c) const {
