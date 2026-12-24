@@ -2,36 +2,49 @@
 
 Native PS Vita homebrew client for the existing SeaBattle service.
 
-This is a standalone repository for the native PS Vita application. It does not replace or modify the browser client or server. Development happens here, independently of the web project.
+This is a standalone repository. It does not modify or replace the browser client or server in `Stexible/seabattle`.
 
 ## Target hardware
 
 - PS Vita OLED (PCH-1000), 960x544
-- HENkaku / taiHEN homebrew environment
+- HENkaku / taiHEN
 - VPK package
 
-## Current milestone
+## Current playable milestone
 
-The first native shell establishes:
+- Native SDL2 interface with controller-first navigation.
+- Classic 10x10 and extended 15x15 local matches.
+- Both fields displayed simultaneously.
+- Fleet generation uses the source game's exact fleet composition:
+  - Classic: 1x4, 2x3, 3x2, 4x1.
+  - Extended: 1x5, 2x4, 3x3, 4x2, 5x1.
+- Ships are placed straight, in bounds, and may not touch diagonally or orthogonally.
+- Player and AI turns, hit/miss tracking, sunk ships, and win/loss detection.
+- AI hunts around successful hits and otherwise searches using a checkerboard pattern.
+- D-pad / left stick moves the target; Cross fires; Circle returns to the menu.
+- Front touchscreen can select a target cell.
 
-- VitaSDK + CMake build structure
-- SDL2 rendering at the Vita screen's native 960x544 resolution
-- controller-first menu navigation
-- D-pad and left-stick navigation
-- optional front-touch menu selection and board cursor positioning
-- a 10x10 input-test board with D-pad / left-stick cursor movement
-- Cross to mark a cell and Circle to return
+This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are not implemented yet. Manual fleet placement, accounts, online rooms, chat and leaderboard are also pending.
 
-The board is deliberately an input/rendering test, not a playable match yet. Online, authentication, AI, fleet placement, extended rules and leaderboard are not wired into this native client at this stage.
+## Source game rules
+
+The native model is being ported against the existing source project:
+- `js/config.js` — board sizes and fleet definitions.
+- `js/setup.js` — legal ship placement and extended-mode fog setup.
+- `js/game.js` — local shot, turn, hit, miss and sinking behavior.
+- `js/ai.js` — AI targeting behavior.
+- `server/game.js` — authoritative online validation and extended abilities.
+
+The Vita implementation remains separate; no server-side changes are required for local development.
 
 ## Build prerequisites
 
-Install VitaSDK following https://vitasdk.org/ and install the SDL2 package:
+Install VitaSDK from https://vitasdk.org/ and install SDL2 and SDL2_ttf:
 
 ```sh
 export VITASDK=/usr/local/vitasdk
 export PATH="$VITASDK/bin:$PATH"
-vdpm install sdl2
+vdpm install sdl2 sdl2_ttf
 ```
 
 Build:
@@ -43,31 +56,21 @@ cmake -S . -B build \
 cmake --build build --parallel
 ```
 
-The output VPK is generated in `build/NavalStrikeVita.vpk`.
+The output package is `build/NavalStrikeVita.vpk`.
 
-## Controls (initial prototype)
+## Controls
 
-- D-pad / left stick: move menu selection or board cursor
-- Cross: select / mark the highlighted cell in the input test
-- Circle: return to menu
-- Front touchscreen: select menu item or position the board cursor
+- D-pad / left stick: navigate menus and move target cursor.
+- Cross: select menu item / fire / restart after game over.
+- Circle: return to menu.
+- Front touchscreen: select menu item or fire at a target cell.
 
-The final control scheme will be context-sensitive and fully playable without touch. Front and rear touch will remain optional.
+## Planned work
 
-## Planned integration
+1. Manual fleet placement UI with rotation, validation and auto-place.
+2. Extended 15x15 mechanics: fog, mines, radar and airstrikes.
+3. Difficulty levels and closer AI parity with the browser game.
+4. HTTPS authentication, session cookies, Socket.IO v4 multiplayer, reconnect handling and leaderboard.
+5. Device-side testing and layout tuning on the OLED screen.
 
-The existing server uses Express session cookies for HTTP authentication and Socket.IO for authenticated multiplayer. The Vita client must implement cookie persistence and the Socket.IO Engine.IO v4 WebSocket protocol (or use a compatible native client), not just open an arbitrary WebSocket. HTTPS certificate validation must remain enabled.
-
-The browser's `js/` modules depend on DOM, Canvas, Web Audio and browser storage. Game rules therefore need to be moved into a platform-neutral model or ported with parity tests; the Vita UI will remain native.
-
-Leaderboard endpoints:
-- `GET /api/scores/leaderboard?category=all`
-- `POST /api/scores/save` (authenticated session required)
-
-Authentication endpoints:
-- `POST /api/auth/login`
-- `POST /api/auth/register`
-- `GET /api/auth/me`
-- `POST /api/auth/logout`
-
-Do not put server credentials or session secrets in the VPK.
+The network client must use the existing authenticated HTTPS + Socket.IO Engine.IO v4 protocol described in [docs/PROTOCOL.md](docs/PROTOCOL.md). TLS certificate verification must remain enabled. No credentials or session secrets belong in the VPK.
