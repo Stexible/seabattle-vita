@@ -53,7 +53,7 @@ void board(SDL_Renderer*r,const App&a){
    if(selected){outline(r,rx,py,cell,cell,{100,236,255,255});circle(r,rx+cell/2,py+cell/2,2,{180,250,255,255});}
   }
  }
- text(r,52,456,"FLEET  /  10 SHIPS",10,{105,184,204,255},true);text(r,516,456,"TARGET  /  SELECT WITH D-PAD",10,{105,184,204,255},true);
+ text(r,52,456,"DEMO FLEET  /  PLACEHOLDER",10,{105,184,204,255},true);text(r,516,456,"TARGET  /  SELECT WITH D-PAD",10,{105,184,204,255},true);
  footer(r,"D-PAD  AIM AT OPPONENT     CROSS  FIRE","CIRCLE  MENU");
 }
 void move(App&a,int dx,int dy){a.col=std::clamp(a.col+dx,0,N-1);a.row=std::clamp(a.row+dy,0,N-1);}
