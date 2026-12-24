@@ -1,0 +1,89 @@
+#include "../src/game.hpp"
+#include <cassert>
+#include <cstdlib>
+#include <iostream>
+#include <set>
+
+static void verifyFleet(const naval::Board& board, int size, bool extended) {
+    const std::vector<int> expected = extended
+        ? std::vector<int>{5,4,4,3,3,3,2,2,2,2,1,1,1,1,1}
+        : std::vector<int>{4,3,3,2,2,2,1,1,1,1};
+    assert(board.ships.size() == expected.size());
+    std::set<int> occupied;
+    for (std::size_t i = 0; i < board.ships.size(); ++i) {
+        const auto& ship = board.ships[i];
+        assert(ship.size == expected[i]);
+        assert(static_cast<int>(ship.cells.size()) == ship.size);
+        const bool horizontal = ship.cells.size() < 2 ||
+            ship.cells.front().row == ship.cells.back().row;
+        for (std::size_t j = 0; j < ship.cells.size(); ++j) {
+            const auto p = ship.cells[j];
+            assert(p.row >= 0 && p.col >= 0 && p.row < size && p.col < size);
+            assert(board.cells[p.row][p.col] == 1);
+            if (j > 0) {
+                const auto prev = ship.cells[j - 1];
+                assert(horizontal ? (p.row == prev.row && p.col == prev.col + 1)
+                                  : (p.col == prev.col && p.row == prev.row + 1));
+            }
+            const int key = p.row * size + p.col;
+            assert(occupied.insert(key).second);
+        }
+    }
+    for (const auto& ship : board.ships) {
+        for (const auto p : ship.cells) {
+            for (int dr = -1; dr <= 1; ++dr) {
+                for (int dc = -1; dc <= 1; ++dc) {
+                    const int r = p.row + dr, c = p.col + dc;
+                    if (r < 0 || c < 0 || r >= size || c >= size) continue;
+                    if (r == p.row && c == p.col) continue;
+                    assert(board.cells[r][c] != 1);
+                }
+            }
+        }
+    }
+}
+
+int main() {
+    for (int iteration = 0; iteration < 40; ++iteration) {
+        naval::Match classic(10);
+        naval::Match extended(15);
+        verifyFleet(classic.playerBoard(), 10, false);
+        verifyFleet(classic.enemyBoard(), 10, false);
+        verifyFleet(extended.playerBoard(), 15, true);
+        verifyFleet(extended.enemyBoard(), 15, true);
+    }
+
+    naval::Match match(10);
+    const auto& enemy = match.enemyBoard();
+    int shots = 0;
+    for (const auto& ship : enemy.ships) {
+        for (const auto cell : ship.cells) {
+            const auto result = match.playerShoot(cell);
+            assert(result.valid && result.hit);
+            ++shots;
+            if (result.sunk) assert(result.shipSize == ship.size);
+        }
+    }
+    assert(match.over());
+    assert(match.playerWon());
+    assert(shots == 20);
+
+    naval::Match turnTest(10);
+    bool foundMiss = false;
+    for (int r = 0; r < 10 && !foundMiss; ++r) {
+        for (int c = 0; c < 10 && !foundMiss; ++c) {
+            if (turnTest.enemyBoard().cells[r][c] == 0) {
+                const auto miss = turnTest.playerShoot({r,c});
+                assert(miss.valid && !miss.hit);
+                assert(!turnTest.playerTurn());
+                foundMiss = true;
+            }
+        }
+    }
+    assert(foundMiss);
+    const auto aiTarget = turnTest.chooseAiTarget();
+    assert(aiTarget.row >= 0 && aiTarget.col >= 0);
+    const auto aiResult = turnTest.aiShoot(aiTarget);
+    assert(aiResult.valid);
+    std::cout << "Native game model tests passed\n";
+}
