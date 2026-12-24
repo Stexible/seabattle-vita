@@ -26,10 +26,43 @@ void panel(SDL_Renderer*r,int x,int y,int w,int h){roundRect(r,x+2,y+5,w,h,13,{1
 void accent(SDL_Renderer*r,int x,int y,int w){roundRect(r,x,y,w,3,1,{0,118,157,255});roundRect(r,x,y,w/3,3,1,CYAN);}
 void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,15,MUTED,true);text(r,700,516,rr,15,{145,188,207,255},true);}
 void menu(SDL_Renderer*r,const App&a){background(r);text(r,58,42,"NAVAL STRIKE",37,TEXT,true);text(r,61,87,"ONLINE BATTLE ARENA  /  VITA EDITION",13,{66,190,216,255},true);accent(r,60,119,340);text(r,61,151,"COMMAND DECK",14,MUTED,true);const std::array<std::string,4> names{"LOCAL BATTLE","ONLINE MATCH","LEADERBOARD","SETTINGS"};const std::array<std::string,4> desc{"Practice and test the fleet","Connect to the battle arena","Records and player rankings","Controls and display options"};for(int i=0;i<4;++i){int y=185+i*70;bool sel=i==a.menu;roundRect(r,57,y,440,57,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,57,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,57,2,CYAN);circle(r,88,y+28,5,CYAN);}else circle(r,88,y+28,4,{41,91,115,255});text(r,110,y+7,names[i],17,sel?TEXT:SDL_Color{150,181,198,255},true);text(r,110,y+32,desc[i],12,sel?SDL_Color{135,205,220,255}:MUTED);text(r,458,y+17,"0"+std::to_string(i+1),13,sel?CYAN:MUTED,true);}panel(r,548,155,354,282);text(r,578,184,"FLEET STATUS",14,{80,190,214,255},true);text(r,578,222,"READY FOR DEPLOYMENT",20,TEXT,true);accent(r,578,258,294);const std::array<std::string,3> info{"CLASSIC 10 x 10 GRID","EXTENDED 15 x 15 MODE","ONLINE CROSS-PLAY"};for(int i=0;i<3;++i){circle(r,587,296+i*38,4,i==0?CYAN:SDL_Color{40,111,139,255});text(r,603,287+i*38,info[i],13,{171,203,218,255},true);}roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"SYSTEM  /  INPUT DEVICE CONNECTED",10,{94,205,220,255},true);footer(r,"D-PAD  NAVIGATE     CROSS  SELECT","CIRCLE  EXIT");}
-void board(SDL_Renderer*r,const App&a){background(r);text(r,32,23,"LOCAL BATTLE",24,TEXT,true);text(r,34,55,"TARGETING RANGE  /  INPUT TEST",12,MUTED,true);panel(r,28,91,670,393);text(r,51,108,"ENEMY WATERS",13,{84,190,214,255},true);text(r,600,108,"10 x 10",12,MUTED,true);constexpr int cell=36,ox=295,oy=132;for(int c=0;c<N;++c)text(r,ox+c*cell+12,oy-18,std::string(1,'A'+c),11,MUTED,true);for(int y=0;y<N;++y){text(r,ox-23,oy+y*cell+10,std::to_string(y+1),10,MUTED,true);for(int x=0;x<N;++x){int px=ox+x*cell,py=oy+y*cell;bool marked=a.shots[y][x]!=0,sel=y==a.row&&x==a.col;roundRect(r,px+2,py+2,cell-4,cell-4,5,marked?SDL_Color{86,54,31,255}:SDL_Color{9,43,67,255});outline(r,px+2,py+2,cell-4,cell-4,sel?CYAN:SDL_Color{20,75,99,255});if(marked){line(r,px+12,py+12,px+24,py+24,{255,186,92,255});line(r,px+24,py+12,px+12,py+24,{255,186,92,255});}if(sel){outline(r,px,py,cell,cell,{100,236,255,255});circle(r,px+cell/2,py+cell/2,3,{180,250,255,255});}}}panel(r,721,91,211,393);text(r,745,117,"TARGET DATA",13,{80,190,214,255},true);accent(r,745,145,163);text(r,745,174,"COORDINATE",11,MUTED,true);char coord[16];std::snprintf(coord,sizeof(coord),"%c%02d",'A'+a.col,a.row+1);text(r,745,198,coord,37,TEXT,true);text(r,745,260,"STATUS",11,MUTED,true);roundRect(r,745,282,160,31,6,{7,57,70,255});text(r,758,289,a.shots[a.row][a.col]?"MARKED":"STANDING BY",12,{91,221,218,255},true);text(r,745,344,"CONTROLS",11,MUTED,true);text(r,745,370,"D-PAD  MOVE",12,{184,210,223,255},true);text(r,745,393,"CROSS  MARK CELL",12,{184,210,223,255},true);text(r,745,416,"CIRCLE  BACK",12,{184,210,223,255},true);footer(r,"CROSS  MARK CELL     D-PAD  MOVE","CIRCLE  MENU");}
+void board(SDL_Renderer*r,const App&a){
+ background(r); text(r,32,22,"LOCAL BATTLE",23,TEXT,true); text(r,34,52,"FLEET OVERVIEW  /  TARGETING RANGE",11,MUTED,true);
+ constexpr int cell=27,top=174,leftX=105,rightX=569;
+ // Static visual fleet until real match state is connected.
+ std::array<std::array<int,N>,N> own{};
+ const auto ship=[&](int row,int col,int len){for(int i=0;i<len;++i)own[row][col+i]=1;};
+ ship(0,0,4);ship(2,0,3);ship(4,0,3);ship(6,0,2);ship(6,4,2);ship(8,0,2);
+ own[8][4]=1;own[8][6]=1;own[8][8]=1;own[9][4]=1;
+ panel(r,28,91,440,386);panel(r,492,91,440,386);
+ text(r,52,111,"MY FIELD",14,{90,203,220,255},true);text(r,516,111,"OPPONENT FIELD",14,{90,203,220,255},true);
+ text(r,375,114,"10 x 10",10,MUTED,true);text(r,839,114,"10 x 10",10,MUTED,true);
+ accent(r,52,139,392);accent(r,516,139,392);
+ for(int c=0;c<N;++c){text(r,leftX+c*cell+8,151,std::string(1,'A'+c),10,MUTED,true);text(r,rightX+c*cell+8,151,std::string(1,'A'+c),10,MUTED,true);}
+ for(int y=0;y<N;++y){
+  text(r,leftX-19,top+y*cell+8,std::to_string(y+1),9,MUTED,true);text(r,rightX-19,top+y*cell+8,std::to_string(y+1),9,MUTED,true);
+  for(int x=0;x<N;++x){
+   int lx=leftX+x*cell,rx=rightX+x*cell,py=top+y*cell;bool selected=y==a.row&&x==a.col,ownShip=own[y][x]!=0;
+   roundRect(r,lx+1,py+1,cell-2,cell-2,4,ownShip?SDL_Color{18,76,112,255}:SDL_Color{8,38,61,255});
+   outline(r,lx+1,py+1,cell-2,cell-2,ownShip?SDL_Color{24,135,169,255}:SDL_Color{17,67,91,255});
+   if(ownShip){roundRect(r,lx+6,py+6,cell-12,cell-12,3,{48,155,183,255});circle(r,lx+cell/2,py+cell/2,2,{166,235,242,255});}
+   bool marked=a.shots[y][x]!=0;
+   roundRect(r,rx+1,py+1,cell-2,cell-2,4,marked?SDL_Color{86,54,31,255}:SDL_Color{8,38,61,255});
+   outline(r,rx+1,py+1,cell-2,cell-2,selected?CYAN:SDL_Color{17,67,91,255});
+   if(marked){line(r,rx+7,py+7,rx+cell-7,py+cell-7,{255,186,92,255});line(r,rx+cell-7,py+7,rx+7,py+cell-7,{255,186,92,255});}
+   if(selected){outline(r,rx,py,cell,cell,{100,236,255,255});circle(r,rx+cell/2,py+cell/2,2,{180,250,255,255});}
+  }
+ }
+ text(r,52,456,"FLEET  /  10 SHIPS",10,{105,184,204,255},true);text(r,516,456,"TARGET  /  SELECT WITH D-PAD",10,{105,184,204,255},true);
+ footer(r,"D-PAD  AIM AT OPPONENT     CROSS  FIRE","CIRCLE  MENU");
+}
 void move(App&a,int dx,int dy){a.col=std::clamp(a.col+dx,0,N-1);a.row=std::clamp(a.row+dy,0,N-1);}
 void button(App&a,SDL_GameControllerButton b){if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.menu=(a.menu+3)%4;if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.menu=(a.menu+1)%4;if(b==SDL_CONTROLLER_BUTTON_A&&a.menu==0)a.battle=true;if(b==SDL_CONTROLLER_BUTTON_B)a.running=false;return;}if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)move(a,0,-1);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)move(a,0,1);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)move(a,-1,0);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)move(a,1,0);if(b==SDL_CONTROLLER_BUTTON_A)a.shots[a.row][a.col]^=1;if(b==SDL_CONTROLLER_BUTTON_B)a.battle=false;}
-void touch(App&a,const SDL_TouchFingerEvent&t){int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);if(!a.battle){if(x>=55&&x<=500&&y>=180&&y<=465){a.menu=std::clamp((y-185)/70,0,3);if(a.menu==0)a.battle=true;}}else{constexpr int cell=36,ox=295,oy=132;if(x>=ox&&x<ox+N*cell&&y>=oy&&y<oy+N*cell){a.col=(x-ox)/cell;a.row=(y-oy)/cell;}}}
+void touch(App&a,const SDL_TouchFingerEvent&t){
+ int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
+ if(!a.battle){if(x>=55&&x<=500&&y>=180&&y<=465){a.menu=std::clamp((y-185)/70,0,3);if(a.menu==0)a.battle=true;}}
+ else{constexpr int cell=27,ox=569,oy=174;if(x>=ox&&x<ox+N*cell&&y>=oy&&y<oy+N*cell){a.col=(x-ox)/cell;a.row=(y-oy)/cell;}}
+}
 void analog(App&a,SDL_GameController*c){if(!c)return;Sint16 x=SDL_GameControllerGetAxis(c,SDL_CONTROLLER_AXIS_LEFTX),y=SDL_GameControllerGetAxis(c,SDL_CONTROLLER_AXIS_LEFTY);if(std::abs(static_cast<int>(x))<16000&&std::abs(static_cast<int>(y))<16000)return;Uint32 now=SDL_GetTicks();if(now<a.nextMove)return;if(a.battle){if(std::abs(static_cast<int>(x))>std::abs(static_cast<int>(y)))move(a,x<0?-1:1,0);else move(a,0,y<0?-1:1);}else if(std::abs(static_cast<int>(y))>std::abs(static_cast<int>(x)))a.menu=(a.menu+(y<0?3:1))%4;a.nextMove=now+150;}
 void key(App&a,SDL_Keycode k){switch(k){case SDLK_UP:button(a,SDL_CONTROLLER_BUTTON_DPAD_UP);break;case SDLK_DOWN:button(a,SDL_CONTROLLER_BUTTON_DPAD_DOWN);break;case SDLK_LEFT:button(a,SDL_CONTROLLER_BUTTON_DPAD_LEFT);break;case SDLK_RIGHT:button(a,SDL_CONTROLLER_BUTTON_DPAD_RIGHT);break;case SDLK_RETURN:case SDLK_SPACE:button(a,SDL_CONTROLLER_BUTTON_A);break;case SDLK_ESCAPE:button(a,SDL_CONTROLLER_BUTTON_B);break;default:break;}}
 }
