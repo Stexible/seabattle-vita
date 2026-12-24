@@ -1,328 +1,36 @@
 #include <SDL.h>
-
+#include <SDL_ttf.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
-#include <cstdlib>
+#include <map>
 #include <string>
 
 namespace {
-constexpr int kScreenWidth = 960;
-constexpr int kScreenHeight = 544;
-constexpr int kGridSize = 10;
-
-struct AppState {
-    bool running = true;
-    bool inBattlePrototype = false;
-    int menuIndex = 0;
-    int cursorRow = 0;
-    int cursorCol = 0;
-    std::array<std::array<int, kGridSize>, kGridSize> shots{};
-    Uint32 nextAnalogMove = 0;
-};
-
-void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) {
-    SDL_SetRenderDrawColor(renderer, r, g, b, a);
+constexpr int W=960,H=544,N=10;
+constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,255}, MUTED{105,143,170,255};
+struct App { bool running=true,battle=false; int menu=0,row=4,col=4; std::array<std::array<int,N>,N> shots{}; Uint32 nextMove=0; };
+TTF_Font *font=nullptr,*fontBold=nullptr;
+std::map<std::string,SDL_Texture*> cache;
+void color(SDL_Renderer*r,SDL_Color c){SDL_SetRenderDrawColor(r,c.r,c.g,c.b,c.a);}
+void rect(SDL_Renderer*r,int x,int y,int w,int h,SDL_Color c){color(r,c);SDL_Rect q{x,y,w,h};SDL_RenderFillRect(r,&q);}
+void line(SDL_Renderer*r,int x,int y,int xx,int yy,SDL_Color c){color(r,c);SDL_RenderDrawLine(r,x,y,xx,yy);}
+void circle(SDL_Renderer*r,int x,int y,int radius,SDL_Color c){color(r,c);for(int dy=-radius;dy<=radius;++dy){int dx=static_cast<int>(std::sqrt(static_cast<float>(radius*radius-dy*dy)));SDL_RenderDrawLine(r,x-dx,y+dy,x+dx,y+dy);}}
+void roundRect(SDL_Renderer*r,int x,int y,int w,int h,int rad,SDL_Color c){rect(r,x+rad,y,w-2*rad,h,c);rect(r,x,y+rad,rad,h-2*rad,c);rect(r,x+w-rad,y+rad,rad,h-2*rad,c);circle(r,x+rad,y+rad,rad,c);circle(r,x+w-rad-1,y+rad,rad,c);circle(r,x+rad,y+h-rad-1,rad,c);circle(r,x+w-rad-1,y+h-rad-1,rad,c);}
+void outline(SDL_Renderer*r,int x,int y,int w,int h,SDL_Color c){color(r,c);SDL_Rect q{x,y,w,h};SDL_RenderDrawRect(r,&q);}
+SDL_Texture* getText(SDL_Renderer*r,const std::string&s,bool bold,SDL_Color c){std::string k=s+(bold?"#b":"#r")+std::to_string(c.r)+","+std::to_string(c.g)+","+std::to_string(c.b);auto it=cache.find(k);if(it!=cache.end())return it->second;SDL_Surface*sf=TTF_RenderUTF8_Blended(bold?fontBold:font,s.c_str(),c);if(!sf)return nullptr;SDL_Texture*t=SDL_CreateTextureFromSurface(r,sf);SDL_FreeSurface(sf);if(t)cache.emplace(k,t);return t;}
+void text(SDL_Renderer*r,int x,int y,const std::string&s,int size,SDL_Color c,bool bold=false){TTF_Font*f=bold?fontBold:font;TTF_SetFontSize(f,size);SDL_Texture*t=getText(r,s,bold,c);if(!t)return;int w=0,h=0;SDL_QueryTexture(t,nullptr,nullptr,&w,&h);SDL_Rect d{x,y,w,h};SDL_RenderCopy(r,t,nullptr,&d);}
+void background(SDL_Renderer*r){for(int y=0;y<H;y+=4){float k=static_cast<float>(y)/H;rect(r,0,y,W,4,{static_cast<Uint8>(3+2*k),static_cast<Uint8>(12+8*k),static_cast<Uint8>(27+19*k),255});}for(int i=0;i<8;++i)line(r,0,330+i*27,W,288+i*27,{8,39,63,100});circle(r,790,90,115,{4,24,47,255});circle(r,790,90,112,{5,19,39,255});circle(r,790,90,109,{4,17,35,255});for(int i=0;i<5;++i)line(r,0,4+i,W,4+i,{0,static_cast<Uint8>(90+i*8),static_cast<Uint8>(125+i*8),255});}
+void panel(SDL_Renderer*r,int x,int y,int w,int h){roundRect(r,x+2,y+5,w,h,13,{1,7,17,180});roundRect(r,x,y,w,h,13,PANEL);outline(r,x,y,w,h,{20,73,101,255});line(r,x+16,y+1,x+w-16,y+1,{26,110,139,255});}
+void accent(SDL_Renderer*r,int x,int y,int w){roundRect(r,x,y,w,3,1,{0,118,157,255});roundRect(r,x,y,w/3,3,1,CYAN);}
+void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,15,MUTED,true);text(r,700,516,rr,15,{145,188,207,255},true);}
+void menu(SDL_Renderer*r,const App&a){background(r);text(r,58,42,"NAVAL STRIKE",37,TEXT,true);text(r,61,87,"ONLINE BATTLE ARENA  /  VITA EDITION",13,{66,190,216,255},true);accent(r,60,119,340);text(r,61,151,"COMMAND DECK",14,MUTED,true);const std::array<std::string,4> names{"LOCAL BATTLE","ONLINE MATCH","LEADERBOARD","SETTINGS"};const std::array<std::string,4> desc{"Practice and test the fleet","Connect to the battle arena","Records and player rankings","Controls and display options"};for(int i=0;i<4;++i){int y=185+i*70;bool sel=i==a.menu;roundRect(r,57,y,440,57,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,57,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,57,2,CYAN);circle(r,88,y+28,5,CYAN);}else circle(r,88,y+28,4,{41,91,115,255});text(r,110,y+7,names[i],17,sel?TEXT:SDL_Color{150,181,198,255},true);text(r,110,y+32,desc[i],12,sel?SDL_Color{135,205,220,255}:MUTED);text(r,458,y+17,"0"+std::to_string(i+1),13,sel?CYAN:MUTED,true);}panel(r,548,155,354,282);text(r,578,184,"FLEET STATUS",14,{80,190,214,255},true);text(r,578,222,"READY FOR DEPLOYMENT",20,TEXT,true);accent(r,578,258,294);const std::array<std::string,3> info{"CLASSIC 10 x 10 GRID","EXTENDED 15 x 15 MODE","ONLINE CROSS-PLAY"};for(int i=0;i<3;++i){circle(r,587,296+i*38,4,i==0?CYAN:SDL_Color{40,111,139,255});text(r,603,287+i*38,info[i],13,{171,203,218,255},true);}roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"SYSTEM  /  INPUT DEVICE CONNECTED",10,{94,205,220,255},true);footer(r,"D-PAD  NAVIGATE     CROSS  SELECT","CIRCLE  EXIT");}
+void board(SDL_Renderer*r,const App&a){background(r);text(r,32,23,"LOCAL BATTLE",24,TEXT,true);text(r,34,55,"TARGETING RANGE  /  INPUT TEST",12,MUTED,true);panel(r,28,91,670,393);text(r,51,108,"ENEMY WATERS",13,{84,190,214,255},true);text(r,600,108,"10 x 10",12,MUTED,true);constexpr int cell=36,ox=295,oy=132;for(int c=0;c<N;++c)text(r,ox+c*cell+12,oy-18,std::string(1,'A'+c),11,MUTED,true);for(int y=0;y<N;++y){text(r,ox-23,oy+y*cell+10,std::to_string(y+1),10,MUTED,true);for(int x=0;x<N;++x){int px=ox+x*cell,py=oy+y*cell;bool marked=a.shots[y][x]!=0,sel=y==a.row&&x==a.col;roundRect(r,px+2,py+2,cell-4,cell-4,5,marked?SDL_Color{86,54,31,255}:SDL_Color{9,43,67,255});outline(r,px+2,py+2,cell-4,cell-4,sel?CYAN:SDL_Color{20,75,99,255});if(marked){line(r,px+12,py+12,px+24,py+24,{255,186,92,255});line(r,px+24,py+12,px+12,py+24,{255,186,92,255});}if(sel){outline(r,px,py,cell,cell,{100,236,255,255});circle(r,px+cell/2,py+cell/2,3,{180,250,255,255});}}}panel(r,721,91,211,393);text(r,745,117,"TARGET DATA",13,{80,190,214,255},true);accent(r,745,145,163);text(r,745,174,"COORDINATE",11,MUTED,true);char coord[16];std::snprintf(coord,sizeof(coord),"%c%02d",'A'+a.col,a.row+1);text(r,745,198,coord,37,TEXT,true);text(r,745,260,"STATUS",11,MUTED,true);roundRect(r,745,282,160,31,6,{7,57,70,255});text(r,758,289,a.shots[a.row][a.col]?"MARKED":"STANDING BY",12,{91,221,218,255},true);text(r,745,344,"CONTROLS",11,MUTED,true);text(r,745,370,"D-PAD  MOVE",12,{184,210,223,255},true);text(r,745,393,"CROSS  MARK CELL",12,{184,210,223,255},true);text(r,745,416,"CIRCLE  BACK",12,{184,210,223,255},true);footer(r,"CROSS  MARK CELL     D-PAD  MOVE","CIRCLE  MENU");}
+void move(App&a,int dx,int dy){a.col=std::clamp(a.col+dx,0,N-1);a.row=std::clamp(a.row+dy,0,N-1);}
+void button(App&a,SDL_GameControllerButton b){if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.menu=(a.menu+3)%4;if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.menu=(a.menu+1)%4;if(b==SDL_CONTROLLER_BUTTON_A&&a.menu==0)a.battle=true;if(b==SDL_CONTROLLER_BUTTON_B)a.running=false;return;}if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)move(a,0,-1);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)move(a,0,1);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)move(a,-1,0);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)move(a,1,0);if(b==SDL_CONTROLLER_BUTTON_A)a.shots[a.row][a.col]^=1;if(b==SDL_CONTROLLER_BUTTON_B)a.battle=false;}
+void touch(App&a,const SDL_TouchFingerEvent&t){int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);if(!a.battle){if(x>=55&&x<=500&&y>=180&&y<=465){a.menu=std::clamp((y-185)/70,0,3);if(a.menu==0)a.battle=true;}}else{constexpr int cell=36,ox=295,oy=132;if(x>=ox&&x<ox+N*cell&&y>=oy&&y<oy+N*cell){a.col=(x-ox)/cell;a.row=(y-oy)/cell;}}}
+void analog(App&a,SDL_GameController*c){if(!c)return;Sint16 x=SDL_GameControllerGetAxis(c,SDL_CONTROLLER_AXIS_LEFTX),y=SDL_GameControllerGetAxis(c,SDL_CONTROLLER_AXIS_LEFTY);if(std::abs(static_cast<int>(x))<16000&&std::abs(static_cast<int>(y))<16000)return;Uint32 now=SDL_GetTicks();if(now<a.nextMove)return;if(a.battle){if(std::abs(static_cast<int>(x))>std::abs(static_cast<int>(y)))move(a,x<0?-1:1,0);else move(a,0,y<0?-1:1);}else if(std::abs(static_cast<int>(y))>std::abs(static_cast<int>(x)))a.menu=(a.menu+(y<0?3:1))%4;a.nextMove=now+150;}
+void key(App&a,SDL_Keycode k){switch(k){case SDLK_UP:button(a,SDL_CONTROLLER_BUTTON_DPAD_UP);break;case SDLK_DOWN:button(a,SDL_CONTROLLER_BUTTON_DPAD_DOWN);break;case SDLK_LEFT:button(a,SDL_CONTROLLER_BUTTON_DPAD_LEFT);break;case SDLK_RIGHT:button(a,SDL_CONTROLLER_BUTTON_DPAD_RIGHT);break;case SDLK_RETURN:case SDLK_SPACE:button(a,SDL_CONTROLLER_BUTTON_A);break;case SDLK_ESCAPE:button(a,SDL_CONTROLLER_BUTTON_B);break;default:break;}}
 }
-
-void fillRect(SDL_Renderer* renderer, int x, int y, int w, int h,
-              Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) {
-    setColor(renderer, r, g, b, a);
-    SDL_Rect rect{x, y, w, h};
-    SDL_RenderFillRect(renderer, &rect);
-}
-
-void drawFrame(SDL_Renderer* renderer, int x, int y, int w, int h,
-               Uint8 r, Uint8 g, Uint8 b) {
-    setColor(renderer, r, g, b);
-    SDL_Rect rect{x, y, w, h};
-    SDL_RenderDrawRect(renderer, &rect);
-}
-
-// Tiny built-in bitmap font keeps the first Vita build independent of external
-// font assets. Each glyph is a 5x7 bitmap; unsupported characters are skipped.
-struct Glyph { char c; std::array<Uint8, 7> rows; };
-constexpr Glyph kFont[] = {
-    {'A',{14,17,17,31,17,17,17}}, {'B',{30,17,17,30,17,17,30}},
-    {'C',{14,17,16,16,16,17,14}}, {'D',{30,17,17,17,17,17,30}},
-    {'E',{31,16,16,30,16,16,31}}, {'F',{31,16,16,30,16,16,16}},
-    {'G',{14,17,16,23,17,17,15}}, {'H',{17,17,17,31,17,17,17}},
-    {'I',{31,4,4,4,4,4,31}}, {'J',{7,2,2,2,18,18,12}},
-    {'K',{17,18,20,24,20,18,17}}, {'L',{16,16,16,16,16,16,31}},
-    {'M',{17,27,21,21,17,17,17}}, {'N',{17,25,21,19,17,17,17}},
-    {'O',{14,17,17,17,17,17,14}}, {'P',{30,17,17,30,16,16,16}},
-    {'Q',{14,17,17,17,21,18,13}}, {'R',{30,17,17,30,20,18,17}},
-    {'S',{15,16,16,14,1,1,30}}, {'T',{31,4,4,4,4,4,4}},
-    {'U',{17,17,17,17,17,17,14}}, {'V',{17,17,17,17,17,10,4}},
-    {'W',{17,17,17,21,21,21,10}}, {'X',{17,17,10,4,10,17,17}},
-    {'Y',{17,17,10,4,4,4,4}}, {'Z',{31,1,2,4,8,16,31}},
-    {'0',{14,17,19,21,25,17,14}}, {'1',{4,12,4,4,4,4,14}},
-    {'2',{14,17,1,2,4,8,31}}, {'3',{30,1,1,14,1,1,30}},
-    {'4',{2,6,10,18,31,2,2}}, {'5',{31,16,16,30,1,1,30}},
-    {'6',{14,16,16,30,17,17,14}}, {'7',{31,1,2,4,8,8,8}},
-    {'8',{14,17,17,14,17,17,14}}, {'9',{14,17,17,15,1,1,14}},
-    {'-',{0,0,0,31,0,0,0}}, {':',{0,4,4,0,4,4,0}},
-    {' ',{0,0,0,0,0,0,0}}, {'/',{1,2,2,4,8,8,16}}
-};
-
-const Glyph* findGlyph(char c) {
-    for (const auto& glyph : kFont) if (glyph.c == c) return &glyph;
-    return nullptr;
-}
-
-void drawText(SDL_Renderer* renderer, int x, int y, const std::string& text,
-              int scale, Uint8 r, Uint8 g, Uint8 b) {
-    setColor(renderer, r, g, b);
-    int penX = x;
-    for (char raw : text) {
-        const char c = raw >= 'a' && raw <= 'z' ? static_cast<char>(raw - 32) : raw;
-        const Glyph* glyph = findGlyph(c);
-        if (!glyph) { penX += 6 * scale; continue; }
-        for (int row = 0; row < 7; ++row) {
-            for (int col = 0; col < 5; ++col) {
-                if ((glyph->rows[row] >> (4 - col)) & 1) {
-                    SDL_Rect pixel{penX + col * scale, y + row * scale, scale, scale};
-                    SDL_RenderFillRect(renderer, &pixel);
-                }
-            }
-        }
-        penX += 6 * scale;
-    }
-}
-
-void drawMenu(SDL_Renderer* renderer, const AppState& state) {
-    fillRect(renderer, 0, 0, kScreenWidth, kScreenHeight, 5, 19, 34);
-    fillRect(renderer, 0, 0, kScreenWidth, 5, 22, 151, 190);
-    drawText(renderer, 56, 48, "NAVAL STRIKE", 5, 224, 245, 250);
-    drawText(renderer, 60, 92, "PLAYSTATION VITA EDITION", 2, 80, 190, 210);
-
-    const std::array<std::string, 4> items{
-        "LOCAL BATTLE", "ONLINE", "LEADERBOARD", "SETTINGS"
-    };
-    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
-        const int y = 190 + i * 64;
-        const bool selected = i == state.menuIndex;
-        if (selected) {
-            fillRect(renderer, 58, y - 12, 430, 48, 15, 92, 116);
-            fillRect(renderer, 58, y - 12, 5, 48, 54, 218, 230);
-        }
-        drawText(renderer, 82, y, items[i], 3,
-                 selected ? 255 : 145, selected ? 255 : 190, selected ? 255 : 205);
-    }
-
-    fillRect(renderer, 570, 170, 330, 260, 8, 35, 54);
-    drawFrame(renderer, 570, 170, 330, 260, 34, 112, 137);
-    drawText(renderer, 600, 205, "FLEET COMMAND", 2, 80, 190, 210);
-    drawText(renderer, 600, 252, "CLASSIC AND", 2, 220, 235, 240);
-    drawText(renderer, 600, 278, "EXTENDED MODES", 2, 220, 235, 240);
-    drawText(renderer, 600, 330, "ONLINE CROSSPLAY", 2, 220, 235, 240);
-    drawText(renderer, 600, 356, "PC + VITA", 2, 220, 235, 240);
-
-    fillRect(renderer, 0, 500, kScreenWidth, 44, 3, 12, 24);
-    drawText(renderer, 52, 516, "D-PAD  MOVE", 2, 130, 190, 205);
-    drawText(renderer, 360, 516, "CROSS  SELECT", 2, 130, 190, 205);
-    drawText(renderer, 700, 516, "CIRCLE  BACK", 2, 130, 190, 205);
-}
-
-void drawBattlePrototype(SDL_Renderer* renderer, const AppState& state) {
-    fillRect(renderer, 0, 0, kScreenWidth, kScreenHeight, 5, 19, 34);
-    drawText(renderer, 34, 24, "LOCAL BATTLE - INPUT TEST", 3, 225, 245, 250);
-    drawText(renderer, 36, 66, "D-PAD MOVE   CROSS MARK CELL   CIRCLE MENU", 2, 100, 190, 205);
-
-    constexpr int cell = 38;
-    constexpr int originX = 250;
-    constexpr int originY = 100;
-    for (int row = 0; row < kGridSize; ++row) {
-        for (int col = 0; col < kGridSize; ++col) {
-            const int x = originX + col * cell;
-            const int y = originY + row * cell;
-            const int shot = state.shots[row][col];
-            fillRect(renderer, x + 1, y + 1, cell - 2, cell - 2,
-                     shot ? 22 : 10, shot ? 91 : 52, shot ? 112 : 75);
-            if (shot) {
-                drawText(renderer, x + 13, y + 13, "X", 2, 255, 220, 120);
-            }
-            if (row == state.cursorRow && col == state.cursorCol) {
-                drawFrame(renderer, x, y, cell, cell, 255, 255, 255);
-                drawFrame(renderer, x + 2, y + 2, cell - 4, cell - 4, 255, 255, 255);
-            } else {
-                drawFrame(renderer, x, y, cell, cell, 28, 105, 128);
-            }
-        }
-    }
-    fillRect(renderer, 40, 130, 160, 190, 8, 35, 54);
-    drawFrame(renderer, 40, 130, 160, 190, 34, 112, 137);
-    drawText(renderer, 60, 160, "CURSOR", 2, 80, 190, 210);
-    char coord[16];
-    std::snprintf(coord, sizeof(coord), "%c%d",
-                  'A' + state.cursorCol, state.cursorRow + 1);
-    drawText(renderer, 60, 205, coord, 4, 255, 255, 255);
-    drawText(renderer, 60, 270, "TEST", 2, 145, 190, 205);
-    fillRect(renderer, 0, 500, kScreenWidth, 44, 3, 12, 24);
-    drawText(renderer, 52, 516, "CROSS  MARK", 2, 130, 190, 205);
-    drawText(renderer, 700, 516, "CIRCLE  MENU", 2, 130, 190, 205);
-}
-
-void moveCursor(AppState& state, int dx, int dy) {
-    state.cursorCol = std::clamp(state.cursorCol + dx, 0, kGridSize - 1);
-    state.cursorRow = std::clamp(state.cursorRow + dy, 0, kGridSize - 1);
-}
-
-void handleButton(AppState& state, SDL_GameControllerButton button) {
-    if (!state.inBattlePrototype) {
-        switch (button) {
-            case SDL_CONTROLLER_BUTTON_DPAD_UP:
-                state.menuIndex = (state.menuIndex + 3) % 4; break;
-            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-                state.menuIndex = (state.menuIndex + 1) % 4; break;
-            case SDL_CONTROLLER_BUTTON_A:
-                if (state.menuIndex == 0) state.inBattlePrototype = true;
-                break;
-            case SDL_CONTROLLER_BUTTON_B:
-                state.running = false; break;
-            default: break;
-        }
-        return;
-    }
-
-    switch (button) {
-        case SDL_CONTROLLER_BUTTON_DPAD_UP: moveCursor(state, 0, -1); break;
-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: moveCursor(state, 0, 1); break;
-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: moveCursor(state, -1, 0); break;
-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: moveCursor(state, 1, 0); break;
-        case SDL_CONTROLLER_BUTTON_A:
-            state.shots[state.cursorRow][state.cursorCol] ^= 1; break;
-        case SDL_CONTROLLER_BUTTON_B:
-            state.inBattlePrototype = false; break;
-        default: break;
-    }
-}
-
-void handleTouch(AppState& state, const SDL_TouchFingerEvent& touch) {
-    const int x = static_cast<int>(touch.x * kScreenWidth);
-    const int y = static_cast<int>(touch.y * kScreenHeight);
-    if (!state.inBattlePrototype) {
-        if (x >= 50 && x <= 500 && y >= 175 && y <= 430) {
-            state.menuIndex = std::clamp((y - 178) / 64, 0, 3);
-            if (state.menuIndex == 0) state.inBattlePrototype = true;
-        }
-        return;
-    }
-
-    constexpr int cell = 38;
-    constexpr int originX = 250;
-    constexpr int originY = 100;
-    if (x >= originX && x < originX + kGridSize * cell &&
-        y >= originY && y < originY + kGridSize * cell) {
-        state.cursorCol = (x - originX) / cell;
-        state.cursorRow = (y - originY) / cell;
-    }
-}
-
-void pollAnalogStick(AppState& state, SDL_GameController* controller) {
-    if (!controller) return;
-    const Sint16 axisX = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
-    const Sint16 axisY = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
-    const bool horizontal = std::abs(static_cast<int>(axisX)) > 16000;
-    const bool vertical = std::abs(static_cast<int>(axisY)) > 16000;
-    if (!horizontal && !vertical) return;
-
-    const Uint32 now = SDL_GetTicks();
-    if (now < state.nextAnalogMove) return;
-    if (horizontal && (!vertical || std::abs(static_cast<int>(axisX)) >
-                                    std::abs(static_cast<int>(axisY)))) {
-        if (state.inBattlePrototype) moveCursor(state, axisX < 0 ? -1 : 1, 0);
-    } else if (vertical) {
-        if (state.inBattlePrototype) moveCursor(state, 0, axisY < 0 ? -1 : 1);
-        else state.menuIndex = (state.menuIndex + (axisY < 0 ? 3 : 1)) % 4;
-    }
-    state.nextAnalogMove = now + 150;
-}
-
-void handleKey(AppState& state, SDL_Keycode key) {
-    switch (key) {
-        case SDLK_UP: handleButton(state, SDL_CONTROLLER_BUTTON_DPAD_UP); break;
-        case SDLK_DOWN: handleButton(state, SDL_CONTROLLER_BUTTON_DPAD_DOWN); break;
-        case SDLK_LEFT: handleButton(state, SDL_CONTROLLER_BUTTON_DPAD_LEFT); break;
-        case SDLK_RIGHT: handleButton(state, SDL_CONTROLLER_BUTTON_DPAD_RIGHT); break;
-        case SDLK_RETURN: case SDLK_SPACE:
-            handleButton(state, SDL_CONTROLLER_BUTTON_A); break;
-        case SDLK_ESCAPE: handleButton(state, SDL_CONTROLLER_BUTTON_B); break;
-        default: break;
-    }
-}
-} // namespace
-
-int main(int, char**) {
-    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
-        std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
-        return 1;
-    }
-
-    SDL_Window* window = SDL_CreateWindow(
-        "Naval Strike Vita", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        kScreenWidth, kScreenHeight, SDL_WINDOW_SHOWN
-    );
-    if (!window) {
-        std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
-        SDL_Quit();
-        return 1;
-    }
-
-    SDL_Renderer* renderer = SDL_CreateRenderer(
-        window, -1, SDL_RENDERER_ACCELERATED
-    );
-    if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-    if (!renderer) {
-        std::fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 1;
-    }
-
-    SDL_GameController* controller = nullptr;
-    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-        if (SDL_IsGameController(i)) {
-            controller = SDL_GameControllerOpen(i);
-            if (controller) break;
-        }
-    }
-
-    AppState state;
-    while (state.running) {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) state.running = false;
-            if (event.type == SDL_CONTROLLERBUTTONDOWN)
-                handleButton(state, static_cast<SDL_GameControllerButton>(event.cbutton.button));
-            if (event.type == SDL_KEYDOWN && event.key.repeat == 0)
-                handleKey(state, event.key.keysym.sym);
-            if (event.type == SDL_FINGERDOWN)
-                handleTouch(state, event.tfinger);
-            if (event.type == SDL_CONTROLLERDEVICEADDED && !controller &&
-                SDL_IsGameController(event.cdevice.which))
-                controller = SDL_GameControllerOpen(event.cdevice.which);
-            if (event.type == SDL_CONTROLLERDEVICEREMOVED && controller &&
-                event.cdevice.which == SDL_JoystickInstanceID(
-                    SDL_GameControllerGetJoystick(controller))) {
-                SDL_GameControllerClose(controller);
-                controller = nullptr;
-            }
-        }
-
-        pollAnalogStick(state, controller);
-
-        if (state.inBattlePrototype) drawBattlePrototype(renderer, state);
-        else drawMenu(renderer, state);
-
-        SDL_RenderPresent(renderer);
-        SDL_Delay(16);
-    }
-
-    if (controller) SDL_GameControllerClose(controller);
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-    return 0;
-}
+int main(int,char**){SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"2");SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS)!=0){std::fprintf(stderr,"SDL_Init: %s\n",SDL_GetError());return 1;}if(TTF_Init()!=0){std::fprintf(stderr,"TTF_Init: %s\n",TTF_GetError());SDL_Quit();return 1;}font=TTF_OpenFont("app0:assets/DejaVuSans.ttf",18);fontBold=TTF_OpenFont("app0:assets/DejaVuSans.ttf",18);if(!font||!fontBold){std::fprintf(stderr,"Font load failed: %s\n",TTF_GetError());if(font)TTF_CloseFont(font);if(fontBold)TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}TTF_SetFontHinting(font,TTF_HINTING_LIGHT);TTF_SetFontHinting(fontBold,TTF_HINTING_LIGHT);TTF_SetFontStyle(fontBold,TTF_STYLE_BOLD);SDL_Window*w=SDL_CreateWindow("Naval Strike Vita",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_SHOWN);if(!w){std::fprintf(stderr,"Window: %s\n",SDL_GetError());TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}SDL_Renderer*r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED);if(!r)r=SDL_CreateRenderer(w,-1,SDL_RENDERER_SOFTWARE);if(!r){SDL_DestroyWindow(w);TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}SDL_GameController*c=nullptr;for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i)&&(c=SDL_GameControllerOpen(i)))break;App a;while(a.running){SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)a.running=false;if(e.type==SDL_CONTROLLERBUTTONDOWN)button(a,static_cast<SDL_GameControllerButton>(e.cbutton.button));if(e.type==SDL_KEYDOWN&&e.key.repeat==0)key(a,e.key.keysym.sym);if(e.type==SDL_FINGERDOWN)touch(a,e.tfinger);if(e.type==SDL_CONTROLLERDEVICEADDED&&!c&&SDL_IsGameController(e.cdevice.which))c=SDL_GameControllerOpen(e.cdevice.which);if(e.type==SDL_CONTROLLERDEVICEREMOVED&&c&&e.cdevice.which==SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c))){SDL_GameControllerClose(c);c=nullptr;}}analog(a,c);if(a.battle)board(r,a);else menu(r,a);SDL_RenderPresent(r);SDL_Delay(16);}if(c)SDL_GameControllerClose(c);for(auto&i:cache)SDL_DestroyTexture(i.second);SDL_DestroyRenderer(r);SDL_DestroyWindow(w);TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 0;}
