@@ -22,9 +22,11 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Player and AI turns, hit/miss tracking, sunk ships, and win/loss detection.
 - AI hunts around successful hits and otherwise searches using a checkerboard pattern.
 - D-pad / left stick moves the target; Cross fires; Circle returns to the menu.
-- Front touchscreen can select a target cell.
+- Manual fleet placement with live legal/illegal preview, horizontal/vertical rotation, and auto-fill for remaining ships.
+- Front touchscreen can place a ship or select a target cell.
+- Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback.
 
-This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are not implemented yet. Manual fleet placement, accounts, online rooms, chat and leaderboard are also pending.
+This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are not implemented yet. Accounts, online rooms, chat and leaderboard are still pending.
 
 ## Source game rules
 
