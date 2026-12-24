@@ -25,10 +25,29 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(SDL2 REQUIRED)
-find_package(SDL2_ttf REQUIRED)
+set(VITASDK_TARGET_PREFIX "$ENV{VITASDK}/arm-vita-eabi")
+find_package(SDL2 REQUIRED
+    PATHS "${VITASDK_TARGET_PREFIX}/lib/cmake/SDL2"
+    NO_DEFAULT_PATH
+)
 
-find_file(VITA_FONT_FILE DejaVuSans.ttf PATHS /usr/share/fonts/truetype/dejavu NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_path(SDL2_TTF_INCLUDE_DIR SDL_ttf.h
+    PATHS "${VITASDK_TARGET_PREFIX}/include/SDL2"
+    NO_DEFAULT_PATH
+)
+find_library(SDL2_TTF_LIBRARY NAMES SDL2_ttf
+    PATHS "${VITASDK_TARGET_PREFIX}/lib"
+    NO_DEFAULT_PATH
+)
+if(NOT SDL2_TTF_INCLUDE_DIR OR NOT SDL2_TTF_LIBRARY)
+    message(FATAL_ERROR "VitaSDK SDL2_ttf headers or library were not found.")
+endif()
+
+find_file(VITA_FONT_FILE DejaVuSans.ttf
+    PATHS /usr/share/fonts/truetype/dejavu
+    NO_DEFAULT_PATH
+    NO_CMAKE_FIND_ROOT_PATH
+)
 if(NOT VITA_FONT_FILE)
     message(FATAL_ERROR "DejaVuSans.ttf not found. Install fonts-dejavu-core.")
 endif()
@@ -36,6 +55,8 @@ endif()
 add_executable(navalstrike
     src/main.cpp
 )
+
+target_include_directories(navalstrike PRIVATE "${SDL2_TTF_INCLUDE_DIR}")
 
 target_compile_options(navalstrike PRIVATE
     -Wall
@@ -45,7 +66,12 @@ target_compile_options(navalstrike PRIVATE
 
 target_link_libraries(navalstrike PRIVATE
     SDL2::SDL2
-    SDL2_ttf::SDL2_ttf
+    "${SDL2_TTF_LIBRARY}"
+    freetype
+    harfbuzz
+    png
+    z
+    bz2
 )
 
 vita_create_self(eboot.bin navalstrike)
