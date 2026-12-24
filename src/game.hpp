@@ -1,0 +1,233 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <random>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace naval {
+
+struct Cell {
+    int row = 0;
+    int col = 0;
+};
+
+struct Ship {
+    std::string id;
+    int size = 0;
+    std::vector<Cell> cells;
+    bool sunk = false;
+};
+
+struct Board {
+    std::vector<std::vector<int>> cells;
+    std::vector<Ship> ships;
+    std::set<int> fired;
+};
+
+struct ShotResult {
+    bool valid = false;
+    bool hit = false;
+    bool sunk = false;
+    bool gameOver = false;
+    int shipSize = 0;
+};
+
+class Match {
+public:
+    explicit Match(int boardSize)
+        : size_(boardSize), extended_(boardSize == 15), rng_(std::random_device{}()) {
+        if (size_ != 10 && size_ != 15) throw std::invalid_argument("Board size must be 10 or 15");
+        resetBoard(player_);
+        resetBoard(enemy_);
+        placeFleet(player_);
+        placeFleet(enemy_);
+    }
+
+    int size() const { return size_; }
+    bool extended() const { return extended_; }
+    bool playerTurn() const { return playerTurn_; }
+    bool over() const { return over_; }
+    bool playerWon() const { return playerWon_; }
+    const Board& playerBoard() const { return player_; }
+    const Board& enemyBoard() const { return enemy_; }
+
+    ShotResult playerShoot(Cell cell) {
+        if (over_ || !playerTurn_) return {};
+        ShotResult result = shoot(player_, enemy_, cell);
+        if (!result.valid) return result;
+        if (result.gameOver) {
+            over_ = true;
+            playerWon_ = true;
+        } else if (!result.hit) {
+            playerTurn_ = false;
+        }
+        return result;
+    }
+
+    Cell chooseAiTarget() {
+        while (!aiTargets_.empty()) {
+            Cell c = aiTargets_.back();
+            aiTargets_.pop_back();
+            if (inBounds(c) && !aiTried_.count(key(c)) && player_.fired.count(key(c)) == 0)
+                return c;
+        }
+
+        std::vector<Cell> candidates;
+        for (int r = 0; r < size_; ++r) {
+            for (int c = 0; c < size_; ++c) {
+                Cell p{r, c};
+                if (player_.fired.count(key(p)) == 0 && ((r + c) % 2 == 0))
+                    candidates.push_back(p);
+            }
+        }
+        if (candidates.empty()) {
+            for (int r = 0; r < size_; ++r)
+                for (int c = 0; c < size_; ++c)
+                    if (player_.fired.count(key({r,c})) == 0) candidates.push_back({r,c});
+        }
+        if (candidates.empty()) return {-1, -1};
+        std::shuffle(candidates.begin(), candidates.end(), rng_);
+        return candidates.front();
+    }
+
+    ShotResult aiShoot(Cell cell) {
+        if (over_ || playerTurn_) return {};
+        ShotResult result = shoot(enemy_, player_, cell);
+        if (!result.valid) return result;
+        if (result.sunk) aiTargets_.clear();
+        if (result.gameOver) {
+            over_ = true;
+            playerWon_ = false;
+        } else if (!result.hit) {
+            playerTurn_ = true;
+        }
+        return result;
+    }
+
+private:
+    int size_;
+    bool extended_;
+    bool playerTurn_ = true;
+    bool over_ = false;
+    bool playerWon_ = false;
+    Board player_;
+    Board enemy_;
+    std::mt19937 rng_;
+    std::vector<Cell> aiTargets_;
+    std::set<int> aiTried_;
+
+    int key(Cell c) const { return c.row * size_ + c.col; }
+    bool inBounds(Cell c) const {
+        return c.row >= 0 && c.col >= 0 && c.row < size_ && c.col < size_;
+    }
+
+    void resetBoard(Board& board) {
+        board.cells.assign(size_, std::vector<int>(size_, 0));
+        board.ships.clear();
+        board.fired.clear();
+    }
+
+    std::vector<int> fleet() const {
+        if (extended_) return {5,4,4,3,3,3,2,2,2,2,1,1,1,1,1};
+        return {4,3,3,2,2,2,1,1,1,1};
+    }
+
+    bool canPlace(const Board& board, const std::vector<Cell>& cells) const {
+        for (const Cell& p : cells) {
+            if (!inBounds(p) || board.cells[p.row][p.col] != 0) return false;
+            for (int dr=-1; dr<=1; ++dr)
+                for (int dc=-1; dc<=1; ++dc) {
+                    Cell n{p.row+dr,p.col+dc};
+                    if (inBounds(n) && board.cells[n.row][n.col] == 1) return false;
+                }
+        }
+        return true;
+    }
+
+    bool placeRecursive(Board& board, const std::vector<int>& sizes, std::size_t index) {
+        if (index >= sizes.size()) return true;
+        const int shipSize = sizes[index];
+        struct Candidate { int row; int col; bool horizontal; };
+        std::vector<Candidate> options;
+        for (int r=0; r<size_; ++r)
+            for (int c=0; c<size_; ++c)
+                for (bool horizontal : {true,false}) {
+                    if (shipSize == 1 && !horizontal) continue;
+                    std::vector<Cell> cells;
+                    for (int i=0; i<shipSize; ++i)
+                        cells.push_back(horizontal ? Cell{r,c+i} : Cell{r+i,c});
+                    if (canPlace(board,cells)) options.push_back({r,c,horizontal});
+                }
+        std::shuffle(options.begin(), options.end(), rng_);
+        for (const Candidate& option : options) {
+            Ship ship;
+            ship.id = std::to_string(shipSize) + "_" + std::to_string(index);
+            ship.size = shipSize;
+            for (int i=0; i<shipSize; ++i) {
+                Cell p = option.horizontal ? Cell{option.row,option.col+i}
+                                           : Cell{option.row+i,option.col};
+                ship.cells.push_back(p);
+                board.cells[p.row][p.col] = 1;
+            }
+            board.ships.push_back(ship);
+            if (placeRecursive(board,sizes,index+1)) return true;
+            board.ships.pop_back();
+            for (const Cell& p : ship.cells) board.cells[p.row][p.col] = 0;
+        }
+        return false;
+    }
+
+    void placeFleet(Board& board) {
+        const auto sizes = fleet();
+        if (!placeRecursive(board,sizes,0))
+            throw std::runtime_error("Could not place fleet");
+    }
+
+    ShotResult shoot(Board& attacker, Board& defender, Cell cell) {
+        if (!inBounds(cell)) return {};
+        const int k = key(cell);
+        if (attacker.fired.count(k)) return {};
+        attacker.fired.insert(k);
+
+        ShotResult result;
+        result.valid = true;
+        int& value = defender.cells[cell.row][cell.col];
+        if (value == 1) {
+            result.hit = true;
+            value = 2;
+            for (Ship& ship : defender.ships) {
+                const bool contains = std::any_of(ship.cells.begin(), ship.cells.end(),
+                    [&](const Cell& p){ return p.row==cell.row && p.col==cell.col; });
+                if (!contains || ship.sunk) continue;
+                const bool allHit = std::all_of(ship.cells.begin(), ship.cells.end(),
+                    [&](const Cell& p){ return defender.cells[p.row][p.col] == 2 || defender.cells[p.row][p.col] == 4; });
+                if (allHit) {
+                    ship.sunk = true;
+                    result.sunk = true;
+                    result.shipSize = ship.size;
+                    for (const Cell& p : ship.cells) defender.cells[p.row][p.col] = 4;
+                }
+                break;
+            }
+            if (!attacker.ships.empty() && &attacker == &enemy_ && result.hit && !result.sunk) {
+                for (const Cell& p : {Cell{cell.row-1,cell.col},Cell{cell.row+1,cell.col},
+                                      Cell{cell.row,cell.col-1},Cell{cell.row,cell.col+1}})
+                    if (inBounds(p) && player_.fired.count(key(p)) == 0) aiTargets_.push_back(p);
+            }
+        } else {
+            value = 3;
+        }
+        result.gameOver = std::all_of(defender.ships.begin(), defender.ships.end(),
+                                      [](const Ship& ship){ return ship.sunk; });
+        return result;
+    }
+};
+
+} // namespace naval
