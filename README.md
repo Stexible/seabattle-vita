@@ -2,7 +2,7 @@
 
 Native PS Vita homebrew client for the existing SeaBattle service.
 
-This is a separate application under `vita/`. It does not replace or modify the browser client or server. Development happens on the `vita-port` branch.
+This is a standalone repository for the native PS Vita application. It does not replace or modify the browser client or server. Development happens here, independently of the web project.
 
 ## Target hardware
 
