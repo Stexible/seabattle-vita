@@ -45,7 +45,7 @@ jobs:
           echo "/usr/local/vitasdk/bin" >> "$GITHUB_PATH"
 
       - name: Install Vita SDL2
-        run: sudo vdpm install sdl2
+        run: sudo env "PATH=/usr/local/vitasdk/bin:/usr/local/bin:/usr/bin:/bin" vdpm install sdl2
 
       - name: Configure
         run: |
