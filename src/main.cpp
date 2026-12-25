@@ -67,7 +67,7 @@ void finishPlacement(App&a){
  if(!a.match||!a.match->playerPlacementComplete()||a.networkReadySent)return;
  a.placing=false;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);
  if(a.networkGame){
-  if(!a.socket||!a.socket->connected()){a.notice="НЕТ СОЕДИНЕНИЯ С ИГРОВЫМ СЕРВЕРОМ";return;}
+  if(!a.socket||!a.socket->connected()){a.placing=true;a.notice="НЕТ СОЕДИНЕНИЯ С ИГРОВЫМ СЕРВЕРОМ";return;}
   const auto&board=a.match->playerBoard();std::string payload="{\"ships\":[";
   for(std::size_t i=0;i<board.ships.size();++i){const auto&ship=board.ships[i];if(i)payload+=",";
    payload+="{\"id\":\""+ship.id+"\",\"size\":"+std::to_string(ship.size)+",\"cells\":[";
@@ -77,7 +77,7 @@ void finishPlacement(App&a){
   payload+="],\"fogCells\":[";std::size_t n=0;
   for(int key:board.fog){if(n++)payload+=",";payload+="\""+std::to_string(key/a.boardSize)+","+std::to_string(key%a.boardSize)+"\"";}
   payload+="]}";std::string error;
-  if(!a.socket->emit("player_ready",payload,error)){a.notice="НЕ УДАЛОСЬ ОТПРАВИТЬ РАССТАНОВКУ: "+error;return;}
+  if(!a.socket->emit("player_ready",payload,error)){a.placing=true;a.notice="НЕ УДАЛОСЬ ОТПРАВИТЬ РАССТАНОВКУ: "+error;return;}
   a.networkReadySent=true;a.networkWaiting=true;a.placing=true;a.match->networkSetTurn(false);
   a.notice="РАССТАНОВКА ОТПРАВЛЕНА (HTTP 200). ЖДЁМ ПОДТВЕРЖДЕНИЯ battle_start.";
  }else a.nextAi=SDL_GetTicks()+1000;
