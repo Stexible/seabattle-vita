@@ -156,6 +156,7 @@ void drawAuth(SDL_Renderer*r,const App&a){
 }
 void drawRoomCode(SDL_Renderer*r,const App&a);
 void drawNetworkLobby(SDL_Renderer*r,const App&a);
+void drawLeaderboard(SDL_Renderer*r,const App&a);
 void menu(SDL_Renderer*r,const App&a){
  if(a.menuPage==8){drawLeaderboard(r,a);return;}
  if(a.menuPage==4){drawAuth(r,a);return;}
@@ -208,6 +209,21 @@ void drawNetworkLobby(SDL_Renderer*r,const App&a){
  if(!a.notice.empty())text(r,180,375,a.notice,11,{255,150,115,255},true);
  footer(r,"ПЕРЕДАЙТЕ КОД ДРУГОМУ ИГРОКУ","○ — ОТМЕНА");
 }
+void drawLeaderboard(SDL_Renderer*r,const App&a){
+ background(r);text(r,58,35,"ЛИДЕРБОРД",28,TEXT,true);text(r,60,72,"ОБЩИЙ РЕЙТИНГ SEA BATTLE",12,CYAN,true);
+ panel(r,80,112,800,345);
+ text(r,112,132,"МЕСТО",11,MUTED,true);text(r,205,132,"ИГРОК",11,MUTED,true);text(r,590,132,"ПОБЕДЫ",11,MUTED,true);text(r,710,132,"ПОРАЖЕНИЯ",11,MUTED,true);
+ for(int i=0;i<7&&i<static_cast<int>(a.leaderboard.size());++i){const auto&e=a.leaderboard[i];int y=160+i*34;const bool self=e.username==a.accountName;
+  if(self)roundRect(r,104,y-3,730,29,5,{7,63,83,255});
+  text(r,120,y,std::to_string(i+1),13,self?CYAN:TEXT,true);text(r,205,y,e.username,13,self?CYAN:TEXT,true);
+  text(r,610,y,std::to_string(e.wins),13,TEXT,true);text(r,735,y,std::to_string(e.losses),13,TEXT,true);
+ }
+ if(a.leaderboardLoading)text(r,112,420,"ЗАГРУЗКА РЕЙТИНГА...",13,CYAN,true);
+ else if(!a.leaderboardError.empty())text(r,112,420,a.leaderboardError,10,{255,150,115,255},true);
+ else if(a.leaderboard.empty())text(r,112,420,"ПОКА НЕТ РЕЗУЛЬТАТОВ",12,MUTED,true);
+ text(r,112,440,a.leaderboardPosition>0?"ВАША ПОЗИЦИЯ: #"+std::to_string(a.leaderboardPosition):"ВАША ПОЗИЦИЯ: НЕТ В РЕЙТИНГЕ",11,CYAN,true);
+ footer(r,"X — ОБНОВИТЬ РЕЙТИНГ","O — НАЗАД");
+}
 void menuMove(App&a,int delta){int count=a.menuPage==0?((a.authenticated&&a.serverOnline)?5:4):(a.menuPage==1?4:(a.menuPage==5?4:3));a.menu=(a.menu+delta+count)%count;}
 void menuBack(App&a){
  if(a.menuPage==0){a.running=false;return;}
@@ -251,9 +267,28 @@ std::vector<std::string> jsonStringArray(const std::string&json,const std::strin
  std::vector<std::string>out;const std::string token="\""+key+"\":[";auto p=json.find(token);if(p==std::string::npos)return out;p+=token.size();
  while(p<json.size()&&json[p]!=']'){if(json[p]=='"'){++p;std::string v;bool esc=false;for(;p<json.size();++p){char c=json[p];if(esc){v.push_back(c);esc=false;}else if(c=='\\')esc=true;else if(c=='"'){++p;break;}else v.push_back(c);}out.push_back(v);}else ++p;}return out;
 }
+std::vector<std::string> jsonTopObjectArray(const std::string&json){
+ std::vector<std::string>out;int depth=0;bool quoted=false,escaped=false;std::size_t begin=0;
+ for(std::size_t p=0;p<json.size();++p){char c=json[p];if(quoted){if(escaped)escaped=false;else if(c=='\\\\')escaped=true;else if(c=='"')quoted=false;continue;}
+  if(c=='"'){quoted=true;continue;}if(c=='{'){if(depth++==0)begin=p;}else if(c=='}'&&depth>0){if(--depth==0)out.push_back(json.substr(begin,p-begin+1));}
+ }return out;
+}
 std::vector<naval::Cell> jsonCellPairs(const std::string&json,const std::string&key){
  std::vector<naval::Cell>out;const std::string token="\""+key+"\":[";auto p=json.find(token);if(p==std::string::npos)return out;p+=token.size();
  while(p<json.size()&&json[p]!=']'){if(json[p]=='['){++p;while(p<json.size()&&(json[p]==' '||json[p]==','))++p;char*end=nullptr;int r=std::strtol(json.c_str()+p,&end,10);if(end==json.c_str()+p)break;p=static_cast<std::size_t>(end-json.c_str());while(p<json.size()&&(json[p]==' '||json[p]==','))++p;int c=std::strtol(json.c_str()+p,&end,10);if(end==json.c_str()+p)break;p=static_cast<std::size_t>(end-json.c_str());while(p<json.size()&&json[p]!=']')++p;if(p<json.size())++p;out.push_back({r,c});}else ++p;}return out;
+}
+void refreshLeaderboard(App&a){
+ if(!a.serverOnline||!a.authenticated){a.leaderboardError="ТРЕБУЕТСЯ СОЕДИНЕНИЕ И АВТОРИЗАЦИЯ";return;}
+ a.leaderboardLoading=true;a.leaderboardError.clear();naval_net::HttpResponse response;std::string error;
+ if(!naval_net::request("GET","/api/scores/leaderboard?category=all","",a.sessionCookie,response,error)||response.status!=200){
+  a.leaderboardError=error.empty()?"ОШИБКА СЕРВЕРА: "+std::to_string(response.status):error;a.leaderboardLoading=false;return;
+ }
+ a.leaderboard.clear();a.leaderboardPosition=0;
+ for(const auto&item:jsonTopObjectArray(response.body)){
+  LeaderboardEntry e;e.username=jsonStringField(item,"username");e.wins=jsonIntField(item,"wins");e.losses=jsonIntField(item,"losses");
+  if(!e.username.empty()){a.leaderboard.push_back(e);if(e.username==a.accountName)a.leaderboardPosition=static_cast<int>(a.leaderboard.size());}
+ }
+ a.leaderboardLoading=false;
 }
 void startNetworkSetup(App&a,int size){
  try{
@@ -369,6 +404,20 @@ bool restoreOnlineSession(App&a){
  }
  a.notice="СЕРВЕР ОТВЕТИЛ: "+std::to_string(response.status);
  return false;
+}
+void refreshPlayerStatus(App&a){
+ std::string error;
+ if(!naval_net::initialize(error)){a.serverOnline=false;a.authenticated=false;a.nextStatusCheck=SDL_GetTicks()+30000;return;}
+ naval_net::HttpResponse response;
+ if(!naval_net::request("GET","/api/auth/me","",a.sessionCookie,response,error)){
+  a.serverOnline=false;a.authenticated=false;
+ }else{
+  a.serverOnline=response.status>0;
+  if(response.status==200){a.authenticated=true;a.accountName=jsonStringField(response.body,"username");if(!response.sessionCookie.empty())a.sessionCookie=response.sessionCookie;}
+  else if(response.status==401||response.status==403){a.authenticated=false;a.accountName.clear();a.sessionCookie.clear();savePersistentState(a);}
+  else if(response.status>=500){a.authenticated=false;}
+ }
+ a.nextStatusCheck=SDL_GetTicks()+30000;
 }
 void submitAuth(App&a){
  if(a.authMode==2){
@@ -711,7 +760,8 @@ void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){
   }
   return;
  }
- if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;const bool wasNetwork=a.networkGame;if(a.socket){std::string error;a.socket->emit("player_surrender","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.networkWaiting=false;a.networkActionPending=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);a.menuPage=wasNetwork?5:0;a.menu=wasNetwork?1:0;}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==6){
+ if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;const bool wasNetwork=a.networkGame;if(a.socket){std::string error;a.socket->emit("player_surrender","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.networkWaiting=false;a.networkActionPending=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);a.menuPage=wasNetwork?5:0;a.menu=wasNetwork?1:0;}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==8){if(b==SDL_CONTROLLER_BUTTON_X)refreshLeaderboard(a);else if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}
+ if(!a.battle&&a.menuPage==6){
  if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.roomKey=(a.roomKey+8)%16;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.roomKey=(a.roomKey+8)%16;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)a.roomKey=(a.roomKey+15)%16;
@@ -833,6 +883,6 @@ void keyUp(App&a,SDL_Keycode k){if((k==SDLK_UP&&a.moveDy==-1)||(k==SDLK_DOWN&&a.
 void updateAI(App&a){if(a.networkGame||!a.match||a.match->over()||a.match->playerTurn()||SDL_GetTicks()<a.nextAi)return;naval::Cell target=a.match->chooseAiTarget();if(target.row<0)return;auto result=a.match->aiShoot(target);if(result.valid){a.fxRow=target.row;a.fxCol=target.col;a.fxOnEnemy=false;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Lose:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))),-0.75f);}a.nextAi=SDL_GetTicks()+1000;}
 }
 int main(int,char**){SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"2");SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS|SDL_INIT_AUDIO)!=0){std::fprintf(stderr,"SDL_Init: %s\n",SDL_GetError());return 1;}sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK,SCE_TOUCH_SAMPLING_STATE_STOP);if(TTF_Init()!=0){std::fprintf(stderr,"TTF_Init: %s\n",TTF_GetError());SDL_Quit();return 1;}font=TTF_OpenFont("app0:assets/DejaVuSans.ttf",18);fontBold=TTF_OpenFont("app0:assets/DejaVuSans.ttf",18);if(!font||!fontBold){std::fprintf(stderr,"Font load failed: %s\n",TTF_GetError());if(font)TTF_CloseFont(font);if(fontBold)TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}naval_audio::init();TTF_SetFontHinting(font,TTF_HINTING_LIGHT);TTF_SetFontHinting(fontBold,TTF_HINTING_LIGHT);TTF_SetFontStyle(fontBold,TTF_STYLE_BOLD);SDL_Window*w=SDL_CreateWindow("Naval Strike Vita",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_SHOWN);if(!w){std::fprintf(stderr,"Window: %s\n",SDL_GetError());TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}SDL_Renderer*r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED);if(!r)r=SDL_CreateRenderer(w,-1,SDL_RENDERER_SOFTWARE);if(!r){SDL_DestroyWindow(w);TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}SDL_GameController*c=nullptr;for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i)&&(c=SDL_GameControllerOpen(i)))break;App a;naval_storage::Settings savedSettings;naval_storage::load(savedSettings);a.volume=savedSettings.volume;a.language=savedSettings.language;a.offlineNickname=savedSettings.offlineNickname;a.sessionCookie=savedSettings.sessionCookie;int lastSavedVolume=a.volume;while(a.running){naval_audio::setVolume(a.volume/100.0f*2.0f);SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)a.running=false;if(e.type==SDL_CONTROLLERBUTTONDOWN)button(a,r,static_cast<SDL_GameControllerButton>(e.cbutton.button));if(e.type==SDL_CONTROLLERBUTTONUP){auto b=static_cast<SDL_GameControllerButton>(e.cbutton.button);if(b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.leftShoulderHeld=false;refreshHeldZoom(a);}if(b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.rightShoulderHeld=false;refreshHeldZoom(a);}if((b==SDL_CONTROLLER_BUTTON_DPAD_UP&&a.moveDy==-1)||(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN&&a.moveDy==1)||(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT&&a.moveDx==-1)||(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT&&a.moveDx==1)){a.moveDx=0;a.moveDy=0;a.moveRepeating=false;}}if(e.type==SDL_KEYDOWN&&e.key.repeat==0)keyDown(a,r,e.key.keysym.sym);if(e.type==SDL_KEYUP)keyUp(a,e.key.keysym.sym);if(e.type==SDL_FINGERDOWN)touch(a,e.tfinger);if(e.type==SDL_CONTROLLERDEVICEADDED&&!c&&SDL_IsGameController(e.cdevice.which))c=SDL_GameControllerOpen(e.cdevice.which);if(e.type==SDL_CONTROLLERDEVICEREMOVED&&c&&e.cdevice.which==SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c))){SDL_GameControllerClose(c);c=nullptr;}}if(a.zoomReturnAt&&SDL_GetTicks()>=a.zoomReturnAt){a.zoomReturnAt=0;setZoom(a,0);}
-if(a.volume!=lastSavedVolume){savedSettings.volume=a.volume;savedSettings.language=a.language;savedSettings.offlineNickname=a.offlineNickname;savedSettings.sessionCookie=a.sessionCookie;if(naval_storage::save(savedSettings))lastSavedVolume=a.volume;}processNetworkEvents(a);analog(a,c);updateMovement(a);updateAI(a);if(a.battle&&a.match&&a.match->over()&&!a.gameOverSplashStarted){a.gameOverSplashStarted=true;a.gameOverSplashUntil=SDL_GetTicks()+5000;}updateZoomAnimation(a);if(a.battle){if(a.placing)drawPlacement(r,a);else board(r,a);}else menu(r,a);
+if(a.volume!=lastSavedVolume){savedSettings.volume=a.volume;savedSettings.language=a.language;savedSettings.offlineNickname=a.offlineNickname;savedSettings.sessionCookie=a.sessionCookie;if(naval_storage::save(savedSettings))lastSavedVolume=a.volume;}processNetworkEvents(a);if(SDL_GetTicks()>=a.nextStatusCheck&&!a.battle&&a.menuPage!=4&&a.menuPage!=6&&a.menuPage!=7&&a.menuPage!=8)refreshPlayerStatus(a);analog(a,c);updateMovement(a);updateAI(a);if(a.battle&&a.match&&a.match->over()&&!a.gameOverSplashStarted){a.gameOverSplashStarted=true;a.gameOverSplashUntil=SDL_GetTicks()+5000;}updateZoomAnimation(a);if(a.battle){if(a.placing)drawPlacement(r,a);else board(r,a);}else menu(r,a);
 if(a.confirmExit){roundRect(r,220,190,520,160,14,{5,24,43,248});outline(r,220,190,520,160,{0,180,214,255});text(r,270,218,"ВЫЙТИ В ГЛАВНОЕ МЕНЮ?",22,TEXT,true);text(r,270,264,"× — ДА     ○ — ОТМЕНА",16,CYAN,true);}
 SDL_RenderPresent(r);SDL_Delay(16);}if(c)SDL_GameControllerClose(c);for(auto&i:cache)SDL_DestroyTexture(i.second);SDL_DestroyRenderer(r);SDL_DestroyWindow(w);TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();if(a.socket){a.socket->disconnect();a.socket.reset();}naval_audio::shutdown();naval_net::shutdown();savedSettings.volume=a.volume;savedSettings.language=a.language;savedSettings.offlineNickname=a.offlineNickname;savedSettings.sessionCookie=a.sessionCookie;naval_storage::save(savedSettings);SDL_Quit();return 0;}
