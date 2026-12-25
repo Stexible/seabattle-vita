@@ -682,6 +682,15 @@ void touch(App&a,const SDL_TouchFingerEvent&t){
  if(!a.battle){
   if(a.menuPage==6){
    if(x>=175&&x<799&&y>=250&&y<366){int col=std::clamp((x-175)/78,0,7),row=std::clamp((y-250)/68,0,1);a.roomKey=row*8+col;a.roomCodeInput.push_back(a.roomKey<10?static_cast<char>('0'+a.roomKey):static_cast<char>('A'+a.roomKey-10));if(a.roomCodeInput.size()>6)a.roomCodeInput.resize(6);return;}
+   if(x>=520&&y>470){
+    if(a.roomCodeInput.size()!=6){a.notice="КОД ДОЛЖЕН СОДЕРЖАТЬ 6 СИМВОЛОВ";return;}
+    a.socket=std::make_unique<naval_net::SocketIoClient>();std::string error;
+    if(!a.socket->connect(a.sessionCookie,error)){a.notice="СОЕДИНЕНИЕ: "+error;a.socket.reset();return;}
+    a.networkGame=true;a.networkHost=false;a.networkReadySent=false;
+    const std::string payload="{\\"code\\":\\""+a.roomCodeInput+"\\"}";
+    if(!a.socket->emit("join_room",payload,error)){a.notice="НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ: "+error;a.socket->disconnect();a.socket.reset();a.networkGame=false;return;}
+    a.networkStatus="ПОДКЛЮЧАЕМСЯ К КОМНАТЕ...";return;
+   }
    if(x<500&&y>470){menuBack(a);return;}
    return;
   }
