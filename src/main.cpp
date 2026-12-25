@@ -64,7 +64,7 @@ void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19
 void startMatch(App&a,int size){try{a.networkGame=false;a.networkReadySent=false;a.networkWaiting=false;a.menuPage=0;a.menu=0;a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true,a.difficulty);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.battleLog="Расставьте флот";a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false);
 void finishPlacement(App&a){
- if(!a.match||!a.match->playerPlacementComplete())return;
+ if(!a.match||!a.match->playerPlacementComplete()||a.networkReadySent)return;
  a.placing=false;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);
  if(a.networkGame){
   if(!a.socket||!a.socket->connected()){a.notice="НЕТ СОЕДИНЕНИЯ С ИГРОВЫМ СЕРВЕРОМ";return;}
@@ -78,7 +78,8 @@ void finishPlacement(App&a){
   for(int key:board.fog){if(n++)payload+=",";payload+="\""+std::to_string(key/a.boardSize)+","+std::to_string(key%a.boardSize)+"\"";}
   payload+="]}";std::string error;
   if(!a.socket->emit("player_ready",payload,error)){a.notice="НЕ УДАЛОСЬ ОТПРАВИТЬ РАССТАНОВКУ: "+error;return;}
-  a.networkReadySent=true;a.networkWaiting=true;a.match->networkSetTurn(false);a.notice="ФЛОТ ГОТОВ. ОЖИДАНИЕ СОПЕРНИКА...";
+  a.networkReadySent=true;a.networkWaiting=true;a.placing=true;a.match->networkSetTurn(false);
+  a.notice="РАССТАНОВКА ОТПРАВЛЕНА (HTTP 200). ЖДЁМ ПОДТВЕРЖДЕНИЯ battle_start.";
  }else a.nextAi=SDL_GetTicks()+1000;
 }
 void drawPlacement(SDL_Renderer*r,const App&a){
@@ -94,7 +95,14 @@ void drawPlacement(SDL_Renderer*r,const App&a){
  const int remaining=static_cast<int>(m.remainingPlayerShips());
  text(r,ox-10,oy+n*cell+9,"СЛЕДУЮЩИЙ КОРАБЛЬ: "+std::to_string(ship),13,TEXT,true);
  text(r,ox-10,oy+n*cell+27,"ОСТАЛОСЬ: "+std::to_string(remaining),12,{118,191,211,255},true);
- footer(r,"СТРЕЛКИ — ДВИЖЕНИЕ   × — ПОСТАВИТЬ   □ — ПОВОРОТ","△ — АВТОРАССТАНОВКА");
+ if(a.networkWaiting&&a.networkReadySent){
+  roundRect(r,190,205,580,116,10,{3,20,37,248});outline(r,190,205,580,116,{0,180,214,255});
+  text(r,225,224,"РАССТАНОВКА ОТПРАВЛЕНА",19,CYAN,true);
+  text(r,225,258,"HTTP 200: сервер принял сетевой запрос",13,TEXT,true);
+  text(r,225,282,"ОЖИДАНИЕ СОБЫТИЯ battle_start...",13,{255,196,100,255},true);
+  text(r,225,306,"КОД КОМНАТЫ: "+(a.roomCode.empty()?std::string("—"):a.roomCode),11,MUTED,true);
+  footer(r,"СОЕДИНЕНИЕ АКТИВНО — ОЖИДАНИЕ СЕРВЕРА","○ — ПОКИНУТЬ КОМНАТУ");
+ }else footer(r,"СТРЕЛКИ — ДВИЖЕНИЕ   × — ПОСТАВИТЬ   □ — ПОВОРОТ","△ — АВТОРАССТАНОВКА");
 }
 void drawAuth(SDL_Renderer*r,const App&a){
  background(r);
@@ -260,7 +268,8 @@ void processNetworkEvents(App&a){
    a.networkStatus="СОПЕРНИК ПОДКЛЮЧИЛСЯ — РАССТАВЬТЕ ФЛОТ";
    startNetworkSetup(a,a.networkMode?15:10);
   }else if(e.name=="opponent_ready"){
-   a.notice="СОПЕРНИК ГОТОВ. ОТПРАВЬТЕ СВОЮ РАССТАНОВКУ.";
+   if(a.networkWaiting&&a.networkReadySent)a.notice="СЕРВЕР ПОЛУЧИЛ ГОТОВНОСТЬ СОПЕРНИКА. ЖДЁМ battle_start.";
+   else a.notice="СОПЕРНИК ГОТОВ. ОТПРАВЬТЕ СВОЮ РАССТАНОВКУ.";
   }else if(e.name=="battle_start"){
    if(!a.match)continue;
    std::vector<std::pair<std::string,int>>fleet;
@@ -268,7 +277,7 @@ void processNetworkEvents(App&a){
    std::vector<naval::Cell>fog;
    for(const auto&value:jsonStringArray(j,"fogCells")){const auto comma=value.find(',');if(comma!=std::string::npos)fog.push_back({std::atoi(value.substr(0,comma).c_str()),std::atoi(value.substr(comma+1).c_str())});}
    a.match->networkSetEnemyFleet(fleet,fog);a.match->networkSetTurn(jsonBoolField(j,"yourTurn"));
-   a.networkWaiting=false;a.networkActionPending=false;a.notice.clear();a.battleLog= a.match->playerTurn()?"Матч начался — ваш ход":"Матч начался — ход соперника";
+   a.placing=false;a.networkReadySent=false;a.networkWaiting=false;a.networkActionPending=false;a.notice.clear();a.battleLog= a.match->playerTurn()?"Матч начался — ваш ход":"Матч начался — ход соперника";
   }else if(e.name=="enemy_shot"&&a.match){
    naval::Cell c{jsonIntField(j,"r"),jsonIntField(j,"c")};auto result=a.match->networkReceiveShot(c);
    if(result.valid){a.fxRow=c.row;a.fxCol=c.col;a.fxOnEnemy=false;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();a.battleLog=result.mineTriggered?"Соперник активировал вашу мину":(result.sunk?"Соперник потопил ваш корабль":(result.hit?"Соперник попал":"Соперник промахнулся"));
@@ -308,12 +317,15 @@ void processNetworkEvents(App&a){
    a.networkStatus="СОПЕРНИК ОТКЛЮЧИЛСЯ";
   }else if(e.name=="error_msg"){
    a.networkActionPending=false;a.pendingAirstrike=0;
+   if(a.networkWaiting&&a.networkReadySent){a.networkWaiting=false;a.networkReadySent=false;a.placing=true;}
    a.notice=j.size()>1&&j.front()=='"'?j.substr(1,j.size()-2):j;
   }else if(e.name=="transport_error"||e.name=="connect_error"){
    a.networkActionPending=false;
+   if(a.networkWaiting&&a.networkReadySent){a.networkWaiting=false;a.networkReadySent=false;a.placing=true;}
    a.notice="СЕТЕВОЕ СОЕДИНЕНИЕ: "+j;
   }else if(e.name=="disconnected"){
    a.networkActionPending=false;
+   if(a.networkWaiting&&a.networkReadySent){a.networkWaiting=false;a.networkReadySent=false;a.placing=true;}
    a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ЗАКРЫТО";
   }
  }
