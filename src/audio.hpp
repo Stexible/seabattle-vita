@@ -9,6 +9,8 @@ namespace naval_audio {
 enum class Sound { Hit, Miss, Sunk, Mine, Win, Lose };
 inline SDL_AudioDeviceID device = 0;
 inline constexpr int Rate = 22050;
+inline float masterVolume = 1.0f;
+inline void setVolume(float value) { masterVolume = std::clamp(value, 0.0f, 1.5f); }
 
 inline bool init() {
     SDL_AudioSpec want{};
@@ -61,8 +63,8 @@ inline void play(Sound sound, float pan = 0.0f) {
         std::vector<int16_t> stereo;
         stereo.reserve(samples.size() * 2);
         for (int16_t sample : samples) {
-            stereo.push_back(static_cast<int16_t>(std::clamp(sample * left, -32767.0f, 32767.0f)));
-            stereo.push_back(static_cast<int16_t>(std::clamp(sample * right, -32767.0f, 32767.0f)));
+            stereo.push_back(static_cast<int16_t>(std::clamp(sample * left * masterVolume, -32767.0f, 32767.0f)));
+            stereo.push_back(static_cast<int16_t>(std::clamp(sample * right * masterVolume, -32767.0f, 32767.0f)));
         }
         SDL_QueueAudio(device, stereo.data(), static_cast<Uint32>(stereo.size() * sizeof(int16_t)));
     }
