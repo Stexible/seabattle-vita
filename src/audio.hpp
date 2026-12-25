@@ -14,7 +14,7 @@ inline bool init() {
     SDL_AudioSpec want{};
     want.freq = Rate;
     want.format = AUDIO_S16SYS;
-    want.channels = 1;
+    want.channels = 2;
     want.samples = 1024;
     device = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
     if (!device) return false;
@@ -33,7 +33,7 @@ inline void tone(std::vector<int16_t>& out, double frequency, double duration,
         out.push_back(static_cast<int16_t>(std::clamp(value, -32767, 32767)));
     }
 }
-inline void play(Sound sound) {
+inline void play(Sound sound, float pan = 0.0f) {
     if (!device) return;
     std::vector<int16_t> samples;
     switch (sound) {
@@ -54,8 +54,18 @@ inline void play(Sound sound) {
             for (double f : {400.0, 300.0, 200.0, 150.0}) tone(samples, f, .24, .20, -25);
             break;
     }
-    if (!samples.empty()) SDL_QueueAudio(device, samples.data(),
-        static_cast<Uint32>(samples.size() * sizeof(int16_t)));
+    if (!samples.empty()) {
+        const float p = std::clamp(pan, -1.0f, 1.0f);
+        const float left = p > 0.0f ? 1.0f - p : 1.0f;
+        const float right = p < 0.0f ? 1.0f + p : 1.0f;
+        std::vector<int16_t> stereo;
+        stereo.reserve(samples.size() * 2);
+        for (int16_t sample : samples) {
+            stereo.push_back(static_cast<int16_t>(std::clamp(sample * left, -32767.0f, 32767.0f)));
+            stereo.push_back(static_cast<int16_t>(std::clamp(sample * right, -32767.0f, 32767.0f)));
+        }
+        SDL_QueueAudio(device, stereo.data(), static_cast<Uint32>(stereo.size() * sizeof(int16_t)));
+    }
 }
 inline void shutdown() {
     if (device) { SDL_ClearQueuedAudio(device); SDL_CloseAudioDevice(device); device = 0; }
