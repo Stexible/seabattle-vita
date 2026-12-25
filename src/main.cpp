@@ -26,7 +26,7 @@ struct App {
     int menuPage=0, volume=85, difficulty=1;
     std::string accountName, authUsername, authPassword;
     int authMode=0, authFocus=0, authKey=0;
-    bool authCaps=true;
+    bool authCaps=true, authSymbols=false;
     bool authenticated=false;
     int language=0;
     std::string offlineNickname="Игрок";
@@ -90,7 +90,11 @@ void drawAuth(SDL_Renderer*r,const App&a){
   footer(r,"□ — ВЫЙТИ","○ — НАЗАД"); return;
  }
  text(r,70,125,"КЛАВИАТУРА VITA",12,CYAN,true);
- const std::array<std::string,4> rows{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+ const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+ const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+ const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%const std::array<std::string,4> rows{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};^*@"};
+ const auto&rows=a.authSymbols?symbols:letters;^*@"};
+ const auto&rows=a.authSymbols?symbols:letters;
  for(int row=0;row<4;++row)for(int col=0;col<10;++col){
   const int idx=row*10+col,x=65+col*46,y=160+row*58;
   std::string key=col<static_cast<int>(rows[row].size())?std::string(1,rows[row][col]):(idx==38?"DEL":"CLR");
@@ -112,7 +116,7 @@ void drawAuth(SDL_Renderer*r,const App&a){
  roundRect(r,595,355,295,42,7,{8,65,88,255}); outline(r,595,355,295,42,CYAN);
  text(r,625,367,a.authMode==0?"□  ВОЙТИ":"□  СОЗДАТЬ АККАУНТ",14,TEXT,true);
  if(!a.notice.empty())text(r,595,414,a.notice,10,{255,150,115,255},true);
- footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ","SELECT — РЕГИСТР   L/R — РЕЖИМ   □ — ОТПРАВИТЬ");
+ footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ","BACK — РЕГИСТР   START — СИМВОЛЫ   L/R — РЕЖИМ");
 }
 void menu(SDL_Renderer*r,const App&a){
  if(a.menuPage==4){drawAuth(r,a);return;}
@@ -453,6 +457,7 @@ void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){i
  if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)a.authKey=(a.authKey+1)%40;
  if(b==SDL_CONTROLLER_BUTTON_A)authKeyPress(a);
  if(b==SDL_CONTROLLER_BUTTON_BACK)a.authCaps=!a.authCaps;
+ if(b==SDL_CONTROLLER_BUTTON_START)a.authSymbols=!a.authSymbols;
  if(b==SDL_CONTROLLER_BUTTON_Y)a.authFocus=1-a.authFocus;
  if(b==SDL_CONTROLLER_BUTTON_X)submitAuth(a);
  if(b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER)a.authMode=0;
