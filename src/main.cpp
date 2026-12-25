@@ -301,11 +301,13 @@ void processNetworkEvents(App&a){
   }else if((e.name=="opponent_left"||e.name=="opponent_surrendered")&&!a.match){
    a.networkStatus="СОПЕРНИК ОТКЛЮЧИЛСЯ";
   }else if(e.name=="error_msg"){
+   a.networkActionPending=false;
    a.notice=j.size()>1&&j.front()=='"'?j.substr(1,j.size()-2):j;
   }else if(e.name=="transport_error"||e.name=="connect_error"){
    a.networkActionPending=false;
    a.notice="СЕТЕВОЕ СОЕДИНЕНИЕ: "+j;
   }else if(e.name=="disconnected"){
+   a.networkActionPending=false;
    a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ЗАКРЫТО";
   }
  }
