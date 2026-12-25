@@ -184,6 +184,7 @@ void drawNetworkLobby(SDL_Renderer*r,const App&a){
  text(r,180,195,a.roomCode,48,CYAN,true);
  text(r,180,285,a.networkStatus.empty()?"ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ...":a.networkStatus,17,TEXT,true);
  text(r,180,335,a.networkMode==0?"КЛАССИКА 10 × 10":"РАСШИРЕННЫЙ РЕЖИМ 15 × 15",13,MUTED,true);
+ if(!a.notice.empty())text(r,180,375,a.notice,11,{255,150,115,255},true);
  footer(r,"ПЕРЕДАЙТЕ КОД ДРУГОМУ ИГРОКУ","○ — ОТМЕНА");
 }
 void menuMove(App&a,int delta){int count=a.menuPage==0?4:(a.menuPage==1?4:(a.menuPage==5?4:3));a.menu=(a.menu+delta+count)%count;}
