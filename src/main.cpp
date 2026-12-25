@@ -22,6 +22,7 @@ constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,25
 struct App {
     bool running=true, battle=false, placing=false, placementHorizontal=true, confirmExit=false;
     int menuPage=0, volume=85;
+    bool authenticated=false;
     bool leftShoulderHeld=false, rightShoulderHeld=false;
     int menu=0, row=7, col=7, boardSize=10, zoomField=0;
     float zoomBlend=0.0f, zoomFrom=0.0f, zoomTarget=0.0f;
@@ -62,10 +63,9 @@ void drawPlacement(SDL_Renderer*r,const App&a){
  const int ship=m.nextPlayerShipSize();bool valid=m.canPlacePlayerShip({a.row,a.col},a.placementHorizontal);
  if(ship>0){SDL_Color c=valid?SDL_Color{45,205,150,255}:SDL_Color{238,82,85,255};for(int i=0;i<ship;++i){int rr=a.row+(a.placementHorizontal?0:i),cc=a.col+(a.placementHorizontal?i:0);if(rr<0||cc<0||rr>=n||cc>=n)continue;rect(r,ox+cc*cell+2,oy+rr*cell+2,cell-4,cell-4,c);outline(r,ox+cc*cell+1,oy+rr*cell+1,cell-2,cell-2,{230,248,255,255});}}
  const int remaining=static_cast<int>(m.remainingPlayerShips());
- text(r,ox-10,oy+n*cell+14,"СЛЕДУЮЩИЙ КОРАБЛЬ: "+std::to_string(ship),13,TEXT,true);
- text(r,ox-10,oy+n*cell+35,"ОСТАЛОСЬ: "+std::to_string(remaining),11,{118,191,211,255},true);
- text(r,ox+170,oy+n*cell+14,a.placementHorizontal?"ГОРИЗОНТАЛЬНО":"ВЕРТИКАЛЬНО",11,CYAN,true);
- footer(r,"СТРЕЛКИ — ДВИЖЕНИЕ   × — ПОСТАВИТЬ   △ — ПОВОРОТ","□ — АВТОРАССТАНОВКА");
+ text(r,ox-10,oy+n*cell+9,"СЛЕДУЮЩИЙ КОРАБЛЬ: "+std::to_string(ship),13,TEXT,true);
+ text(r,ox-10,oy+n*cell+27,"ОСТАЛОСЬ: "+std::to_string(remaining),12,{118,191,211,255},true);
+ footer(r,"СТРЕЛКИ — ДВИЖЕНИЕ   × — ПОСТАВИТЬ   □ — ПОВОРОТ","△ — АВТОРАССТАНОВКА");
 }
 void menu(SDL_Renderer*r,const App&a){
  background(r);text(r,58,42,"МОРСКОЙ БОЙ",37,TEXT,true);text(r,61,87,"МОРСКОЙ БОЙ  /  ВЕРСИЯ ДЛЯ VITA",13,{66,190,216,255},true);accent(r,60,119,340);
@@ -73,28 +73,29 @@ void menu(SDL_Renderer*r,const App&a){
  const std::array<std::string,3> aiNames{"КЛАССИЧЕСКИЙ 10 × 10","РАСШИРЕННЫЙ 15 × 15","НАЗАД"};
  const std::array<std::string,3> multiNames{"ИНТЕРНЕТ","ЛОКАЛЬНАЯ ИГРА","НАЗАД"};
  const std::array<std::string,3> settingsNames{"ГРОМКОСТЬ","ЯЗЫК","НАЗАД"};
+ const std::array<std::string,3> authNames{"ВОЙТИ","РЕГИСТРАЦИЯ","НАЗАД"};
  const std::string* names=nullptr;int count=0;const char* heading="ГЛАВНОЕ МЕНЮ";
  if(a.menuPage==0){names=mainNames.data();count=4;}
  else if(a.menuPage==1){names=aiNames.data();count=3;heading="ПРОТИВ ИИ";}
  else if(a.menuPage==2){names=multiNames.data();count=3;heading="МУЛЬТИПЛЕЕР";}
- else {names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
+ else if(a.menuPage==3){names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
+ else {names=authNames.data();count=3;heading="ТРЕБУЕТСЯ АВТОРИЗАЦИЯ";}
  text(r,61,151,heading,14,MUTED,true);
  for(int i=0;i<count;++i){int y=183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);if(a.menuPage==3&&i==0){roundRect(r,260,y+23,160,12,5,{5,18,32,255});roundRect(r,260,y+23,160*a.volume/100,12,5,CYAN);circle(r,260+160*a.volume/100,y+29,8,TEXT);text(r,430,y+19,std::to_string(a.volume)+"%",12,CYAN,true);}else if(a.menuPage==3&&i==1)text(r,300,y+18,"РУССКИЙ",13,CYAN,true);else text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
- panel(r,548,155,354,282);text(r,578,184,"СОСТОЯНИЕ ИГРОКА",14,{80,190,214,255},true);text(r,578,216,"ГОТОВ К БОЮ",20,TEXT,true);accent(r,578,250,294);
- text(r,578,268,"АККАУНТ",10,MUTED,true);text(r,660,266,"ГОСТЬ  /  НЕ ВОЙДЕН",12,TEXT,true);
- circle(r,585,307,5,{235,75,75,255});text(r,600,299,"ИНТЕРНЕТ-СЕРВЕРЫ: НЕТ СВЯЗИ",11,{185,205,216,255},true);
- circle(r,585,340,5,{235,75,75,255});text(r,600,332,"ЛОКАЛЬНЫЙ СЕРВЕР: НЕ ЗАПУЩЕН",11,{185,205,216,255},true);
- text(r,578,371,"ПОЗИЦИЯ В РЕЙТИНГЕ",10,MUTED,true);text(r,760,368,"—",16,TEXT,true);
- roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"СЕТЕВОЕ ПОДКЛЮЧЕНИЕ ЕЩЁ НЕ ГОТОВО",9,{94,205,220,255},true);
+ panel(r,548,155,354,282);text(r,578,184,a.menuPage==4?"ДОСТУП К МУЛЬТИПЛЕЕРУ":"СОСТОЯНИЕ ИГРОКА",14,{80,190,214,255},true);text(r,578,216,a.menuPage==4?"ВОЙДИТЕ В АККАУНТ":"ГОТОВ К БОЮ",20,TEXT,true);accent(r,578,250,294);
+ text(r,578,268,"АККАУНТ",10,MUTED,true);text(r,660,266,a.authenticated?"АВТОРИЗОВАН":"ГОСТЬ  /  НЕ ВОЙДЕН",12,TEXT,true);
+ if(a.menuPage==4){text(r,578,299,"ИНТЕРНЕТ: НИКНЕЙМ И ПАРОЛЬ",11,TEXT,true);text(r,578,322,"РЕГИСТРАЦИЯ СОЗДАСТ АККАУНТ",10,MUTED,true);text(r,578,344,"НА СЕРВЕРЕ SEA BATTLE",10,MUTED,true);text(r,578,371,"ЛОКАЛЬНАЯ ИГРА ТОЖЕ ТРЕБУЕТ ВХОДА",9,{94,205,220,255},true);}
+ else {circle(r,585,307,5,{235,75,75,255});text(r,600,299,"ИНТЕРНЕТ-СЕРВЕРЫ: НЕТ СВЯЗИ",11,{185,205,216,255},true);circle(r,585,340,5,{235,75,75,255});text(r,600,332,"ЛОКАЛЬНЫЙ СЕРВЕР: НЕ ЗАПУЩЕН",11,{185,205,216,255},true);text(r,578,371,"ПОЗИЦИЯ В РЕЙТИНГЕ",10,MUTED,true);text(r,760,368,"—",16,TEXT,true);roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"СЕТЕВОЕ ПОДКЛЮЧЕНИЕ ЕЩЁ НЕ ГОТОВО",9,{94,205,220,255},true);}
  if(!a.notice.empty())text(r,58,475,a.notice,11,{255,150,115,255},true);
  footer(r,a.menuPage==3?"← / →  ИЗМЕНИТЬ   ×  ВЫБРАТЬ":"↑ / ↓  ВЫБОР   ×  ПОДТВЕРДИТЬ",a.menuPage==0?"○  ВЫХОД":"○  НАЗАД");
 }
 void menuMove(App&a,int delta){int count=a.menuPage==0?4:3;a.menu=(a.menu+delta+count)%count;}
-void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:2);a.menuPage=0;a.menu=parent;a.notice.clear();}
+void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?0:2));a.menuPage=0;a.menu=parent;a.notice.clear();}
 void menuConfirm(App&a){
- if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
+ if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=a.authenticated?2:4;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
  if(a.menuPage==1){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else menuBack(a);return;}
  if(a.menuPage==2){a.notice=a.menu==0?"ИНТЕРНЕТ-МУЛЬТИПЛЕЕР БУДЕТ ДОБАВЛЕН ПОСЛЕ СЕТЕВОГО КЛИЕНТА":"ЛОКАЛЬНЫЙ СЕРВЕР ЕЩЁ НЕ РЕАЛИЗОВАН";if(a.menu==2)menuBack(a);return;}
+ if(a.menuPage==4){if(a.menu==0)a.notice="ФОРМА ВХОДА И СЕТЕВОЙ КЛИЕНТ ЕЩЁ НЕ РЕАЛИЗОВАНЫ";else if(a.menu==1)a.notice="РЕГИСТРАЦИЯ НИКНЕЙМА И ПАРОЛЯ БУДЕТ ДОБАВЛЕНА СЕТЕВЫМ КЛИЕНТОМ";else menuBack(a);return;}
  if(a.menuPage==3){if(a.menu==1)a.notice="ДОСТУПЕН ПОКА ТОЛЬКО РУССКИЙ ЯЗЫК";else if(a.menu==2)menuBack(a);}
 }
 SDL_Color cellFill(int value,bool own){if(value==1&&own)return {18,76,112,255};if(value==2)return {125,48,45,255};if(value==3)return {8,38,61,255};if(value==4)return {150,91,37,255};return {8,38,61,255};}
@@ -206,7 +207,7 @@ void playerFire(App&a){
 void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)menuMove(a,-1);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)menuMove(a,1);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT&&a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume-5,0,100);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT&&a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume+5,0,100);if(b==SDL_CONTROLLER_BUTTON_A)menuConfirm(a);if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.leftShoulderHeld=true;refreshHeldZoom(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.rightShoulderHeld=true;refreshHeldZoom(a);return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_Y){const auto scan=a.match->usePlayerRadar();if(scan.valid){a.radarCells=scan.cells;a.radarExpires=SDL_GetTicks()+8000;a.notice="РАДАР АКТИВЕН / 8 СЕКУНД";}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_X){if(a.activeAirstrike==0){if(a.match->playerAirstrikeUnlocked(1)&&!a.match->playerAirstrikeUsed(1))a.activeAirstrike=1;else if(a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;}else if(a.activeAirstrike==1&&a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;else a.activeAirstrike=0;a.notice=a.activeAirstrike?"АВИАУДАР "+std::to_string(a.activeAirstrike)+" / ВЫБЕРИТЕ ЦЕНТР":"АВИАУДАР ОТМЕНЁН";return;}
-if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_Y)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit,-0.75f);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss,-0.75f);a.notice="НЕЛЬЗЯ ПОСТАВИТЬ КОРАБЛЬ В ЭТУ ПОЗИЦИЮ";}}if(b==SDL_CONTROLLER_BUTTON_X){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.placingMineMode&&a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine,-0.75f);if(a.match->playerMinesAvailable()==0){a.placingMineMode=false;refreshHeldZoom(a);}}else a.notice="НЕЛЬЗЯ УСТАНОВИТЬ МИНУ В ЭТУ КЛЕТКУ";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){if(a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){a.placingMineMode=!a.placingMineMode;if(a.placingMineMode){for(int r=0;r<a.match->size();++r){bool found=false;for(int c=0;c<a.match->size();++c)if(a.match->canPlacePlayerMine({r,c})){a.row=r;a.col=c;found=true;break;}if(found)break;}}refreshHeldZoom(a);a.notice=a.placingMineMode?"ВЫБЕРИТЕ КЛЕТКУ НА СВОЁМ ПОЛЕ":"";}}
+if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_X)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit,-0.75f);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss,-0.75f);a.notice="НЕЛЬЗЯ ПОСТАВИТЬ КОРАБЛЬ В ЭТУ ПОЗИЦИЮ";}}if(b==SDL_CONTROLLER_BUTTON_Y){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.placingMineMode&&a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine,-0.75f);if(a.match->playerMinesAvailable()==0){a.placingMineMode=false;refreshHeldZoom(a);}}else a.notice="НЕЛЬЗЯ УСТАНОВИТЬ МИНУ В ЭТУ КЛЕТКУ";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){if(a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){a.placingMineMode=!a.placingMineMode;if(a.placingMineMode){for(int r=0;r<a.match->size();++r){bool found=false;for(int c=0;c<a.match->size();++c)if(a.match->canPlacePlayerMine({r,c})){a.row=r;a.col=c;found=true;break;}if(found)break;}}refreshHeldZoom(a);a.notice=a.placingMineMode?"ВЫБЕРИТЕ КЛЕТКУ НА СВОЁМ ПОЛЕ":"";}}
 }
 void touch(App&a,const SDL_TouchFingerEvent&t){
  int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
