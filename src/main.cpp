@@ -144,7 +144,8 @@ void drawAuth(SDL_Renderer*r,const App&a){
  roundRect(r,595,355,295,42,7,{8,65,88,255}); outline(r,595,355,295,42,CYAN);
  text(r,625,367,a.authMode==0?"□  ВОЙТИ":"□  СОЗДАТЬ АККАУНТ",14,TEXT,true);
  if(!a.notice.empty())text(r,595,414,a.notice,10,{255,150,115,255},true);
- footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ",std::string("SELECT — РЕГИСТР (")+(a.authCaps?"А-Я":"а-я")+")   START — СИМВОЛЫ   L/R — РЕЖИМ");
+ const std::string authFooter=std::string("SELECT — РЕГИСТР (")+(a.authCaps?"А-Я":"а-я")+")   START — СИМВОЛЫ   L/R — РЕЖИМ";
+ footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ",authFooter.c_str());
 }
 void drawRoomCode(SDL_Renderer*r,const App&a);
 void drawNetworkLobby(SDL_Renderer*r,const App&a);
@@ -254,6 +255,7 @@ void startNetworkSetup(App&a,int size){
   a.networkWaiting=false;a.networkReadySent=false;a.notice.clear();a.battleLog="Расставьте флот";
  }catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ СЕТЕВОЙ ИГРЫ: ")+e.what();}
 }
+void setZoom(App&a,int field);
 void processNetworkEvents(App&a){
  if(!a.socket)return;
  for(const auto&e:a.socket->takeEvents()){
