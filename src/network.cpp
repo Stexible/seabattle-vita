@@ -14,6 +14,7 @@
 #include <string>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <thread>
 #include <vector>
 
@@ -284,11 +285,15 @@ bool SocketIoClient::connect(const std::string&sessionCookie,std::string&error){
  if(e==std::string::npos){error="Некорректный sid Socket.IO";return false;}
  sid_=response.body.substr(p,e-p);
  if(!postPacket("40",error)){sid_.clear();return false;}
- running_=true;connected_=true;
- pollThread_=std::thread(&SocketIoClient::pollLoop,this);
+ running_=true;connected_=true;sendRunning_=true;
+ try{
+  pollThread_=std::thread(&SocketIoClient::pollLoop,this);
+  sendThread_=std::thread(&SocketIoClient::sendLoop,this);
+ }catch(...){running_=false;connected_=false;sendRunning_=false;sendCv_.notify_all();if(pollThread_.joinable())pollThread_.join();error="Не удалось запустить сетевые потоки";return false;}
  return true;
 }
 bool SocketIoClient::postPacket(const std::string&packet,std::string&error){
+ std::lock_guard<std::mutex> postLock(postMutex_);
  if(sid_.empty()){error="Socket.IO не подключён";return false;}
  const std::string url=std::string(kApiBase)+"/socket.io/?EIO=4&transport=polling&sid="+sid_+"&t=vita"+std::to_string(++requestCounter_);
  PollResponse response;
@@ -297,8 +302,25 @@ bool SocketIoClient::postPacket(const std::string&packet,std::string&error){
  return true;
 }
 bool SocketIoClient::emit(const std::string&event,const std::string&jsonPayload,std::string&error){
- if(!connected_){error="Нет подключения к игровому серверу";return false;}
- return postPacket("42[\""+event+"\","+jsonPayload+"]",error);
+ if(!connected_||!sendRunning_){error="Нет подключения к игровому серверу";return false;}
+ const std::string packet="42[\""+event+"\","+jsonPayload+"]";
+ {std::lock_guard<std::mutex> lock(sendMutex_);sendQueue_.push_back({event,packet});}
+ sendCv_.notify_one();
+ error.clear();
+ return true;
+}
+void SocketIoClient::sendLoop(){
+ for(;;){
+  std::pair<std::string,std::string> item;
+  {std::unique_lock<std::mutex> lock(sendMutex_);sendCv_.wait(lock,[this]{return !sendRunning_||!sendQueue_.empty();});if(sendQueue_.empty()){if(!sendRunning_)break;continue;}item=std::move(sendQueue_.front());sendQueue_.pop_front();}
+  std::string error;
+  if(!postPacket(item.second,error)){
+   connected_=false;running_=false;sendRunning_=false;
+   {std::lock_guard<std::mutex> lock(eventsMutex_);events_.push_back({"send_error",item.first+"|"+error});}
+   sendCv_.notify_all();
+   break;
+  }
+ }
 }
 std::vector<SocketEvent> SocketIoClient::takeEvents(){
  std::lock_guard<std::mutex>lock(eventsMutex_);std::vector<SocketEvent>out;
@@ -337,8 +359,10 @@ void SocketIoClient::pollLoop(){
  connected_=false;running_=false;
 }
 void SocketIoClient::disconnect(){
- running_=false;connected_=false;
+ running_=false;connected_=false;sendRunning_=false;sendCv_.notify_all();
+ if(sendThread_.joinable())sendThread_.join();
  if(pollThread_.joinable())pollThread_.join();
+ {std::lock_guard<std::mutex> lock(sendMutex_);sendQueue_.clear();}
  if(!sid_.empty()){
   std::string ignored;postPacket("41",ignored);
  }
