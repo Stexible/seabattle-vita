@@ -30,7 +30,7 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Front touchscreen can place a ship or select a target cell.
 - Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback.
 
-This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog and mines are implemented; radar and airstrikes are still pending. Accounts, online rooms, chat and leaderboard are still pending.
+This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are implemented in the native model and Vita battle UI. Accounts, online rooms, chat and leaderboard are still pending.
 
 ## Source game rules
 
@@ -74,7 +74,7 @@ The output package is `build/NavalStrikeVita.vpk`.
 ## Planned work
 
 1. Manual fleet placement UI with rotation, validation and auto-place.
-2. Extended 15x15 mechanics: radar and airstrikes (fog and mines are implemented).
+2. Verify extended-mode fog, mines, radar and airstrikes against the original server rules on real hardware.
 3. Difficulty levels and closer AI parity with the browser game.
 4. HTTPS authentication, session cookies, Socket.IO v4 multiplayer, reconnect handling and leaderboard.
 5. Device-side testing and layout tuning on the OLED screen.
