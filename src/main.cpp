@@ -518,7 +518,27 @@ void playerFire(App&a){
  if(result.valid){a.fxRow=a.row;a.fxCol=a.col;a.fxOnEnemy=true;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Win:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))),0.75f);}
  if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+1000;
 }
-void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==4){
+void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==6){
+ if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.roomKey=(a.roomKey+12)%16;
+ if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.roomKey=(a.roomKey+4)%16;
+ if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)a.roomKey=(a.roomKey+15)%16;
+ if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)a.roomKey=(a.roomKey+1)%16;
+ if(b==SDL_CONTROLLER_BUTTON_A&&a.roomCodeInput.size()<6)a.roomCodeInput.push_back(a.roomKey<10?static_cast<char>('0'+a.roomKey):static_cast<char>('A'+a.roomKey-10));
+ if(b==SDL_CONTROLLER_BUTTON_Y&&!a.roomCodeInput.empty())a.roomCodeInput.pop_back();
+ if(b==SDL_CONTROLLER_BUTTON_X){
+  if(a.roomCodeInput.size()!=6){a.notice="КОД ДОЛЖЕН СОДЕРЖАТЬ 6 СИМВОЛОВ";return;}
+  a.socket=std::make_unique<naval_net::SocketIoClient>();std::string error;
+  if(!a.socket->connect(a.sessionCookie,error)){a.notice="СОЕДИНЕНИЕ: "+error;a.socket.reset();return;}
+  a.networkGame=true;a.networkHost=false;a.networkReadySent=false;
+  const std::string payload="{\\"code\\":\\""+a.roomCodeInput+"\\"}";
+  if(!a.socket->emit("join_room",payload,error)){a.notice="НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ: "+error;a.socket->disconnect();a.socket.reset();a.networkGame=false;return;}
+  a.networkStatus="ПОДКЛЮЧАЕМСЯ К КОМНАТЕ...";
+ }
+ if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);
+ return;
+}
+if(!a.battle&&a.menuPage==7){if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}
+if(!a.battle&&a.menuPage==4){
  if(a.authMode==2){if(b==SDL_CONTROLLER_BUTTON_X||b==SDL_CONTROLLER_BUTTON_A)submitAuth(a);else if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}
  if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.authKey=(a.authKey+30)%40;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.authKey=(a.authKey+10)%40;
