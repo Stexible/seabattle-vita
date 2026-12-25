@@ -16,7 +16,7 @@ constexpr int W=960,H=544;
 constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,255}, MUTED{105,143,170,255};
 struct App {
     bool running=true, battle=false, placing=false, placementHorizontal=true, confirmExit=false;
-    int menuPage=0, volume=80;
+    int menuPage=0, volume=85;
     bool leftShoulderHeld=false, rightShoulderHeld=false;
     int menu=0, row=7, col=7, boardSize=10, zoomField=0;
     float zoomBlend=0.0f, zoomFrom=0.0f, zoomTarget=0.0f;
@@ -152,14 +152,16 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
     own?m.playerCrater({row,col}):m.enemyCrater({row,col}),radar,radarShip);
   }
  }
- if(own&&m.extended()) text(r,x,y+extent+5,"МИНЫ: "+std::to_string(m.playerMinesAvailable()),labelSize,{255,190,76,255},true);
+ 
 }
 void board(SDL_Renderer*r,const App&a){
  background(r);if(!a.match)return;const auto&m=*a.match;
  text(r,32,18,m.size()==15?"РАСШИРЕННЫЙ БОЙ  /  15 × 15":"КЛАССИЧЕСКИЙ БОЙ  /  10 × 10",22,TEXT,true);
  std::string status=m.over()?(m.playerWon()?"ПОБЕДА  /  ФЛОТ ПРОТИВНИКА УНИЧТОЖЕН":"ПОРАЖЕНИЕ  /  ВАШ ФЛОТ УНИЧТОЖЕН"):(m.playerTurn()?"ВАШ ХОД  /  ВЫБЕРИТЕ ЦЕЛЬ":"ХОД ПРОТИВНИКА");
  text(r,34,49,status,12,m.over()?SDL_Color{255,197,112,255}:(m.playerTurn()?CYAN:SDL_Color{255,165,115,255}),true);
- if(a.activeAirstrike)text(r,34,70,"АВИАУДАР "+std::to_string(a.activeAirstrike)+"  /  ВЫБЕРИТЕ ЦЕНТР",10,{255,196,100,255},true);
+ if(a.placingMineMode)text(r,34,70,"УСТАНОВКА МИН: "+std::to_string(m.playerMinesAvailable()),11,{255,196,100,255},true);
+ else if(a.activeAirstrike)text(r,34,70,"АВИАУДАР "+std::to_string(a.activeAirstrike)+"  /  ВЫБЕРИТЕ ЦЕНТР",10,{255,196,100,255},true);
+ else if(m.extended())text(r,34,70,"МИНЫ: "+std::to_string(m.playerMinesAvailable()),10,{255,196,100,255},true);
  else if(m.playerMineBonusTurns()>0)text(r,34,70,"БОНУСНЫЕ ХОДЫ ОТ МИН: "+std::to_string(m.playerMineBonusTurns()),10,{255,196,100,255},true);
  else if(m.aiMineBonusTurns()>0)text(r,34,70,"БОНУСНЫЕ ХОДЫ ПРОТИВНИКА: "+std::to_string(m.aiMineBonusTurns()),10,{255,165,115,255},true);
  if(a.zoomBlend<0.0f){drawField(r,a,false);drawField(r,a,true);}
@@ -170,7 +172,7 @@ void board(SDL_Renderer*r,const App&a){
   Uint32 age=SDL_GetTicks()-a.fxStarted;int cx=static_cast<int>(v.x)+a.fxCol*cell+cell/2,cy=static_cast<int>(v.y)+a.fxRow*cell+cell/2;
   SDL_Rect clip{static_cast<int>(v.x),static_cast<int>(v.y),a.boardSize*cell,a.boardSize*cell};SDL_RenderSetClipRect(r,&clip);
   SDL_Color glow=a.fxSunk?SDL_Color{255,194,88,230}:(a.fxHit?SDL_Color{255,104,72,220}:SDL_Color{70,205,235,210});
-  for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}SDL_RenderSetClipRect(r,nullptr);}
+  for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}}SDL_RenderSetClipRect(r,nullptr);
  }
  footer(r,m.over()?"×  ПОВТОРИТЬ     START  ВЫХОД":(a.placingMineMode?"×  ОГОНЬ  /  ○  МИНЫ":"×  ОГОНЬ  /  □  АВИАУДАР  /  △  РАДАР  /  ○  МИНЫ"),"L  МОЁ ПОЛЕ   /   R  ВРАГ");
 }
