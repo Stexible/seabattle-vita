@@ -98,8 +98,94 @@ void menuConfirm(App&a){
  if(a.menuPage==4){if(a.menu==0)a.notice="ФОРМА ВХОДА И СЕТЕВОЙ КЛИЕНТ ЕЩЁ НЕ РЕАЛИЗОВАНЫ";else if(a.menu==1)a.notice="РЕГИСТРАЦИЯ НИКНЕЙМА И ПАРОЛЯ БУДЕТ ДОБАВЛЕНА СЕТЕВЫМ КЛИЕНТОМ";else menuBack(a);return;}
  if(a.menuPage==3){if(a.menu==1)a.notice="ДОСТУПЕН ПОКА ТОЛЬКО РУССКИЙ ЯЗЫК";else if(a.menu==2)menuBack(a);}
 }
-SDL_Color cellFill(int value,bool own){if(value==1&&own)return {18,76,112,255};if(value==2)return {125,48,45,255};if(value==3)return {8,38,61,255};if(value==4)return {150,91,37,255};return {8,38,61,255};}
-void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog,bool mine,bool crater,bool radar,bool radarShip){SDL_Color fill=cellFill(value,own);if(fog&&!own)fill={54,62,101,255};if(value==1&&!own&&!reveal&&!fog)fill={8,38,61,255};roundRect(r,x+1,y+1,cell-2,cell-2,cell>=24?4:2,fill);outline(r,x+1,y+1,cell-2,cell-2,radar?SDL_Color{255,210,92,255}:(fog?SDL_Color{132,137,202,255}:(selected?CYAN:(value==1&&own?SDL_Color{24,135,169,255}:SDL_Color{17,67,91,255}))));if(value==1&&own){roundRect(r,x+cell/4,y+cell/4,cell/2,cell/2,2,{48,155,183,255});circle(r,x+cell/2,y+cell/2,cell>=24?2:1,{166,235,242,255});}else if(!fog&&(value==2||value==4)){circle(r,x+cell/2,y+cell/2,cell>=24?5:3,value==4?SDL_Color{255,207,117,255}:SDL_Color{255,117,105,255});}else if(!fog&&value==3){line(r,x+cell/3,y+cell/3,x+cell*2/3,y+cell*2/3,{80,155,181,255});line(r,x+cell*2/3,y+cell/3,x+cell/3,y+cell*2/3,{80,155,181,255});}if(fog){line(r,x+cell/4,y+cell/3,x+cell*3/4,y+cell/3,{132,137,202,180});line(r,x+cell/3,y+cell*2/3,x+cell*2/3,y+cell*2/3,{132,137,202,180});}if(mine){circle(r,x+cell/2,y+cell/2,cell>=24?6:4,{255,190,76,255});line(r,x+cell/2,y+cell/2-5,x+cell/2,y+cell/2+5,{70,42,12,255});line(r,x+cell/2-5,y+cell/2,x+cell/2+5,y+cell/2,{70,42,12,255});}if(crater){circle(r,x+cell/2,y+cell/2,cell>=24?6:4,{67,77,89,255});line(r,x+cell/2-4,y+cell/2-4,x+cell/2+4,y+cell/2+4,{176,188,197,255});line(r,x+cell/2+4,y+cell/2-4,x+cell/2-4,y+cell/2+4,{176,188,197,255});}if(radar){circle(r,x+cell/2,y+cell/2,cell>=24?7:5,radarShip?SDL_Color{255,90,75,255}:SDL_Color{255,221,105,255});if(radarShip)circle(r,x+cell/2,y+cell/2,cell>=24?3:2,{255,245,225,255});}}
+SDL_Color cellFill(int value,bool own){
+    if(value==1&&own)return {18,76,112,255};
+    if(value==2)return {139,68,17,255};       // damaged: burning orange
+    if(value==3)return {8,38,61,255};
+    if(value==4)return {126,14,30,255};       // sunk: deep red
+    return {8,38,61,255};
+}
+void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,
+              bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false){
+    const bool damaged=value==2&&!fog;
+    const bool sunk=value==4&&!fog;
+    SDL_Color fill=cellFill(value,own);
+    if(fog&&!own)fill={54,62,101,255};
+    if(value==1&&!own&&!reveal&&!fog)fill={8,38,61,255};
+    roundRect(r,x+1,y+1,cell-2,cell-2,cell>=24?4:2,fill);
+    if(damaged){
+        // Warm inner glow gives the same orange, burning read as the web board.
+        if(cell>=18){
+            roundRect(r,x+3,y+3,cell-6,cell-6,cell>=24?3:2,{158,76,18,255});
+            roundRect(r,x+5,y+5,cell-10,cell-10,2,{183,91,20,255});
+        }
+        outline(r,x+1,y+1,cell-2,cell-2,{255,140,0,255});
+    }else if(sunk){
+        if(cell>=18)roundRect(r,x+3,y+3,cell-6,cell-6,2,{151,17,35,255});
+        outline(r,x+1,y+1,cell-2,cell-2,{204,17,34,255});
+    }else{
+        outline(r,x+1,y+1,cell-2,cell-2,
+            radar?SDL_Color{255,210,92,255}:
+            (fog?SDL_Color{132,137,202,255}:
+            (selected?CYAN:(value==1&&own?SDL_Color{24,135,169,255}:SDL_Color{17,67,91,255}))));
+    }
+
+    if(value==1&&own){
+        roundRect(r,x+cell/4,y+cell/4,cell/2,cell/2,2,{48,155,183,255});
+        circle(r,x+cell/2,y+cell/2,cell>=24?2:1,{166,235,242,255});
+    }else if(damaged){
+        // A small flickering flame plus rising embers. Keep it compact on
+        // the minimised field so it never obscures neighbouring cells.
+        const Uint32 tick=SDL_GetTicks();
+        const int cx=x+cell/2, cy=y+cell/2;
+        if(cell>=18){
+            const int pulse=static_cast<int>((tick/95)%3);
+            circle(r,cx,cy+1,cell>=24?5:4,{255,103,0,255});
+            circle(r,cx,cy+1,cell>=24?3:2,{255,190,45,255});
+            circle(r,cx,cy+2,cell>=24?1:1,{255,239,150,255});
+            for(int i=0;i<3;++i){
+                const int phase=static_cast<int>((tick/75+i*5)%13);
+                const int sx=cx+(i-1)*(cell>=24?5:4);
+                const int sy=cy-4-phase/3;
+                const int radius=(i==pulse)?2:1;
+                circle(r,sx,sy,radius,i==pulse?SDL_Color{255,205,75,255}:SDL_Color{255,132,25,220});
+            }
+        }else{
+            circle(r,cx,cy,1,{255,174,45,255});
+            if(((tick/180)+x+y)%2==0)circle(r,cx,cy-2,1,{255,224,120,255});
+        }
+    }else if(sunk){
+        const SDL_Color cross{255,102,119,255};
+        const int inset=cell>=18?cell/4:2;
+        line(r,x+inset,y+inset,x+cell-inset-1,y+cell-inset-1,cross);
+        line(r,x+cell-inset-1,y+inset,x+inset,y+cell-inset-1,cross);
+        if(cell>=24){
+            circle(r,x+cell/2,y+cell/2,1,{255,190,195,255});
+        }
+    }else if(!fog&&value==3){
+        line(r,x+cell/3,y+cell/3,x+cell*2/3,y+cell*2/3,{80,155,181,255});
+        line(r,x+cell*2/3,y+cell/3,x+cell/3,y+cell*2/3,{80,155,181,255});
+    }
+
+    if(fog){
+        line(r,x+cell/4,y+cell/3,x+cell*3/4,y+cell/3,{132,137,202,180});
+        line(r,x+cell/3,y+cell*2/3,x+cell*2/3,y+cell*2/3,{132,137,202,180});
+    }
+    if(mine){
+        circle(r,x+cell/2,y+cell/2,cell>=24?6:4,{255,190,76,255});
+        line(r,x+cell/2,y+cell/2-5,x+cell/2,y+cell/2+5,{70,42,12,255});
+        line(r,x+cell/2-5,y+cell/2,x+cell/2+5,y+cell/2,{70,42,12,255});
+    }
+    if(crater){
+        circle(r,x+cell/2,y+cell/2,cell>=24?6:4,{67,77,89,255});
+        line(r,x+cell/2-4,y+cell/2-4,x+cell/2+4,y+cell/2+4,{176,188,197,255});
+        line(r,x+cell/2+4,y+cell/2-4,x+cell/2-4,y+cell/2+4,{176,188,197,255});
+    }
+    if(radar){
+        circle(r,x+cell/2,y+cell/2,cell>=24?7:5,radarShip?SDL_Color{255,90,75,255}:SDL_Color{255,221,105,255});
+        if(radarShip)circle(r,x+cell/2,y+cell/2,cell>=24?3:2,{255,245,225,255});
+    }
+}
 bool radarInfo(const App&a,naval::Cell cell,bool&ship);
 // Shared animated geometry keeps rendering and front-touch hit testing in sync.
 struct FieldView { float x, y, cell; };
