@@ -43,7 +43,7 @@ void background(SDL_Renderer*r){for(int y=0;y<H;y+=4){float k=static_cast<float>
 void panel(SDL_Renderer*r,int x,int y,int w,int h){roundRect(r,x+2,y+5,w,h,13,{1,7,17,180});roundRect(r,x,y,w,h,13,PANEL);outline(r,x,y,w,h,{20,73,101,255});line(r,x+16,y+1,x+w-16,y+1,{26,110,139,255});}
 void accent(SDL_Renderer*r,int x,int y,int w){roundRect(r,x,y,w,3,1,{0,118,157,255});roundRect(r,x,y,w/3,3,1,CYAN);}
 void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,14,MUTED,true);SDL_Texture*t=getText(r,rr,true,{145,188,207,255});if(t){int w=0,h=0;SDL_QueryTexture(t,nullptr,nullptr,&w,&h);SDL_Rect d{W-28-w,516,w,h};SDL_RenderCopy(r,t,nullptr,&d);}}
-void startMatch(App&a,int size){try{a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
+void startMatch(App&a,int size){try{a.menuPage=0;a.menu=0;a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false);
 void finishPlacement(App&a){if(!a.match||!a.match->playerPlacementComplete())return;a.placing=false;a.nextAi=SDL_GetTicks()+500;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);}
 void drawPlacement(SDL_Renderer*r,const App&a){
@@ -74,8 +74,7 @@ void menu(SDL_Renderer*r,const App&a){
  else if(a.menuPage==2){names=multiNames.data();count=3;heading="МУЛЬТИПЛЕЕР";}
  else {names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
  text(r,61,151,heading,14,MUTED,true);
- for(int i=0;i<count;++i){int y=183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
- if(a.menuPage==3){roundRect(r,112,183+72+24,300,12,5,{5,18,32,255});roundRect(r,112,183+72+24,300*a.volume/100,12,5,CYAN);circle(r,112+300*a.volume/100,183+72+30,9,TEXT);text(r,420,183+72+19,std::to_string(a.volume)+"%",13,CYAN,true);text(r,110,183+144+17,"РУССКИЙ",15,a.menu==1?TEXT:MUTED,true);text(r,110,183+144+39,"Другие языки появятся позже",10,MUTED);}
+ for(int i=0;i<count;++i){int y=183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);if(a.menuPage==3&&i==0){roundRect(r,260,y+23,160,12,5,{5,18,32,255});roundRect(r,260,y+23,160*a.volume/100,12,5,CYAN);circle(r,260+160*a.volume/100,y+29,8,TEXT);text(r,430,y+19,std::to_string(a.volume)+"%",12,CYAN,true);}else if(a.menuPage==3&&i==1)text(r,300,y+18,"РУССКИЙ",13,CYAN,true);else text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
  panel(r,548,155,354,282);text(r,578,184,"СОСТОЯНИЕ ИГРОКА",14,{80,190,214,255},true);text(r,578,216,"ГОТОВ К БОЮ",20,TEXT,true);accent(r,578,250,294);
  text(r,578,268,"АККАУНТ",10,MUTED,true);text(r,660,266,"ГОСТЬ  /  НЕ ВОЙДЕН",12,TEXT,true);
  circle(r,585,307,5,{235,75,75,255});text(r,600,299,"ИНТЕРНЕТ-СЕРВЕРЫ: НЕТ СВЯЗИ",11,{185,205,216,255},true);
@@ -86,7 +85,7 @@ void menu(SDL_Renderer*r,const App&a){
  footer(r,a.menuPage==3?"← / →  ИЗМЕНИТЬ   ×  ВЫБРАТЬ":"↑ / ↓  ВЫБОР   ×  ПОДТВЕРДИТЬ",a.menuPage==0?"○  ВЫХОД":"○  НАЗАД");
 }
 void menuMove(App&a,int delta){int count=a.menuPage==0?4:3;a.menu=(a.menu+delta+count)%count;}
-void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}a.menuPage=0;a.menu=1;a.notice.clear();}
+void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:2);a.menuPage=0;a.menu=parent;a.notice.clear();}
 void menuConfirm(App&a){
  if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
  if(a.menuPage==1){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else menuBack(a);return;}
@@ -208,7 +207,7 @@ if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONT
 void touch(App&a,const SDL_TouchFingerEvent&t){
  int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
  if(!a.battle){
-  if(x>=55&&x<=500&&y>=180&&y<183+(a.menuPage==0?4:3)*72){a.menu=std::clamp((y-183)/72,0,(a.menuPage==0?3:2));menuConfirm(a);}else if(a.menuPage==3&&a.menu==0&&x>=110&&x<=420&&y>=255&&y<=315)a.volume=std::clamp((x-112)*100/300,0,100);else if(x<500&&y>470)menuBack(a);
+  if(a.menuPage==3&&a.menu==0&&x>=250&&x<=435&&y>=195&&y<=230)a.volume=std::clamp((x-260)*100/160,0,100);else if(x>=55&&x<=500&&y>=180&&y<183+(a.menuPage==0?4:3)*72){a.menu=std::clamp((y-183)/72,0,(a.menuPage==0?3:2));menuConfirm(a);}else if(x<500&&y>470)menuBack(a);
   return;
  }
  if(!a.match)return;
