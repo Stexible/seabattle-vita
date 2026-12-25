@@ -3,7 +3,29 @@
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
+
+static std::unique_ptr<naval::Match> matchWithClearShips(const std::vector<int>& sizes, bool enemyFleet) {
+    for (int attempt = 0; attempt < 200; ++attempt) {
+        auto candidate = std::make_unique<naval::Match>(15);
+        const auto& board = enemyFleet ? candidate->enemyBoard() : candidate->playerBoard();
+        bool allFound = true;
+        for (const int wanted : sizes) {
+            bool found = false;
+            for (const auto& ship : board.ships) {
+                if (ship.size != wanted) continue;
+                bool clear = true;
+                for (const auto cell : ship.cells)
+                    clear = clear && !(enemyFleet ? candidate->enemyFog(cell) : candidate->playerFog(cell));
+                if (clear) { found = true; break; }
+            }
+            allFound = allFound && found;
+        }
+        if (allFound) return candidate;
+    }
+    return nullptr;
+}
 
 static void verifyFleet(const naval::Board& board, int size, bool extended) {
     const std::vector<int> expected = extended
@@ -94,10 +116,11 @@ int main() {
     assert(!extendedFog.enemyFog(fogTarget));
     assert(!extendedFog.playerTurn());
 
-    naval::Match mineTest(15);
+    auto mineTestPtr = matchWithClearShips({3}, true);
+    assert(mineTestPtr != nullptr);
+    auto& mineTest = *mineTestPtr;
     const naval::Ship* mineAwardShip = nullptr;
-    for (const auto& ship : mineTest.enemyBoard().ships) {
-        if (ship.size != 3) continue;
+    for (const auto& ship : mineTest.enemyBoard().ships) if (ship.size == 3) {
         bool clearOfFog = true;
         for (const auto cell : ship.cells) clearOfFog = clearOfFog && !mineTest.enemyFog(cell);
         if (clearOfFog) { mineAwardShip = &ship; break; }
@@ -140,10 +163,11 @@ int main() {
     assert(bonusShot.valid && !bonusShot.hit);
     assert(mineTest.playerTurn() && mineTest.playerMineBonusTurns() == 2);
 
-    naval::Match aiMineTest(15);
+    auto aiMineTestPtr = matchWithClearShips({3}, false);
+    assert(aiMineTestPtr != nullptr);
+    auto& aiMineTest = *aiMineTestPtr;
     const naval::Ship* aiMineTarget = nullptr;
-    for (const auto& ship : aiMineTest.playerBoard().ships) {
-        if (ship.size != 3) continue;
+    for (const auto& ship : aiMineTest.playerBoard().ships) if (ship.size == 3) {
         bool clearOfFog = true;
         for (const auto cell : ship.cells) clearOfFog = clearOfFog && !aiMineTest.playerFog(cell);
         if (clearOfFog) { aiMineTarget = &ship; break; }
@@ -166,7 +190,9 @@ int main() {
             aiMinePlaced = aiMinePlaced || aiMineTest.enemyMine({r,c});
     assert(aiMinePlaced);
 
-    naval::Match abilityTest(15);
+    auto abilityTestPtr = matchWithClearShips({5,4,4}, true);
+    assert(abilityTestPtr != nullptr);
+    auto& abilityTest = *abilityTestPtr;
     const naval::Ship* radarShip = nullptr;
     for (const auto& ship : abilityTest.enemyBoard().ships) {
         if (ship.size != 5) continue;
