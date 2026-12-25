@@ -102,6 +102,19 @@ int main() {
     assert(manualExtended.playerPlacementComplete());
     verifyFleet(manualExtended.playerBoard(), 15, true);
 
+    // Network matches keep our outgoing shots separate from incoming enemy shots.
+    naval::Match networkMatch(10, true);
+    networkMatch.autoPlaceRemainingPlayerShips();
+    networkMatch.networkSetEnemyFleet({{"4_0", 4}}, {});
+    networkMatch.networkSetTurn(true);
+    networkMatch.networkApplyPlayerShot({0, 0}, false, false, "", {}, false, false);
+    assert(networkMatch.enemyHasShot({0, 0}));
+    assert(!networkMatch.enemyHasShot({9, 9}));
+    networkMatch.networkSetTurn(false);
+    const auto incomingNetworkShot = networkMatch.networkReceiveShot({9, 9});
+    assert(incomingNetworkShot.valid);
+    assert(!networkMatch.enemyHasShot({9, 9}));
+
     naval::Match extendedFog(15);
     assert(extendedFog.playerFogCount() == 12);
     assert(extendedFog.enemyFogCount() == 12);
