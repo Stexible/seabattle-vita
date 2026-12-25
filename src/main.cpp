@@ -25,7 +25,7 @@ struct App {
     bool running=true, battle=false, placing=false, placementHorizontal=true, confirmExit=false;
     int menuPage=0, volume=85, difficulty=1;
     int networkMode=0, roomKey=0;
-    bool networkGame=false, networkReadySent=false, networkWaiting=false, networkHost=false;
+    bool networkGame=false, networkReadySent=false, networkWaiting=false, networkHost=false, networkActionPending=false;
     std::string roomCode, roomCodeInput, networkStatus;
     std::unique_ptr<naval_net::SocketIoClient> socket;
     std::string accountName, authUsername, authPassword;
@@ -269,6 +269,7 @@ void processNetworkEvents(App&a){
    if(result.valid){a.fxRow=c.row;a.fxCol=c.col;a.fxOnEnemy=false;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();
     naval_audio::play(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss)),-0.75f);}
   }else if(e.name=="shot_result"&&a.match){
+   a.networkActionPending=false;
    naval::Cell c{jsonIntField(j,"r"),jsonIntField(j,"c")};
    const auto sunkCells=jsonCellPairs(j,"sunkCells");
    const bool hit=jsonBoolField(j,"hit"),sunk=jsonBoolField(j,"sunk"),fog=jsonBoolField(j,"fogAbsorbed"),mine=jsonBoolField(j,"mineTriggered");
@@ -280,6 +281,7 @@ void processNetworkEvents(App&a){
    auto result=a.match->networkReceiveAirstrike(cells);a.fxRow=cells.empty()?-1:cells.front().row;a.fxCol=cells.empty()?-1:cells.front().col;a.fxOnEnemy=false;a.fxHit=result.anyHit;a.fxSunk=false;a.fxStarted=SDL_GetTicks();
    naval_audio::play(naval_audio::Sound::Miss,-0.75f);
   }else if(e.name=="airstrike_result"&&a.match){
+   a.networkActionPending=false;
    std::vector<naval::AirstrikeCellResult>results;
    for(const auto&item:jsonObjectArray(j,"cells")){
     naval::AirstrikeCellResult v;v.cell={jsonIntField(item,"r"),jsonIntField(item,"c")};
@@ -288,6 +290,7 @@ void processNetworkEvents(App&a){
    }
    a.match->networkApplyAirstrikeResults(results);
   }else if(e.name=="radar_result"&&a.match){
+   a.networkActionPending=false;
    a.radarCells.clear();for(const auto&item:jsonObjectArray(j,"cells"))a.radarCells.push_back({{jsonIntField(item,"r"),jsonIntField(item,"c")},jsonBoolField(item,"ship")});
    a.radarExpires=SDL_GetTicks()+8000;
   }else if(e.name=="game_over"&&a.match){
@@ -297,6 +300,7 @@ void processNetworkEvents(App&a){
   }else if(e.name=="error_msg"){
    a.notice=j.size()>1&&j.front()=='"'?j.substr(1,j.size()-2):j;
   }else if(e.name=="transport_error"||e.name=="connect_error"){
+   a.networkActionPending=false;
    a.notice="СЕТЕВОЕ СОЕДИНЕНИЕ: "+j;
   }else if(e.name=="disconnected"){
    a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ЗАКРЫТО";
@@ -601,10 +605,11 @@ void updateMovement(App&a){if((!a.moveDx&&!a.moveDy)||SDL_GetTicks()<a.nextMove)
 void playerFire(App&a){
  if(!a.match||a.match->over()||!a.match->playerTurn())return;
  if(a.networkGame){
+  if(a.networkActionPending)return;
   if(!a.socket||!a.socket->connected()){a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ПОТЕРЯНО";return;}
   std::string error;
   if(a.activeAirstrike){
-   const int which=a.activeAirstrike;std::string cells="[";
+   const int which=a.activeAirstrike;if(!a.match->networkCanAirstrike({a.row,a.col})){a.notice="В ЗОНЕ АВИАУДАРА ЕСТЬ УЖЕ ОБСТРЕЛЯННЫЕ КЛЕТКИ";a.activeAirstrike=0;return;}std::string cells="[";
    bool first=true;
    for(int dr=-1;dr<=1;++dr)for(int dc=-1;dc<=1;++dc){
     naval::Cell c{a.row+dr,a.col+dc};if(c.row<0||c.col<0||c.row>=a.boardSize||c.col>=a.boardSize)continue;
@@ -613,11 +618,12 @@ void playerFire(App&a){
    cells+="]";
    if(!a.match->networkUseAirstrike(which)){a.notice="АВИАУДАР НЕДОСТУПЕН";a.activeAirstrike=0;return;}
    const std::string payload="{\"whichStrike\":\"airstrike"+std::to_string(which)+"\",\"cells\":"+cells+"}";
-   if(!a.socket->emit("player_airstrike",payload,error))a.notice="ОШИБКА АВИАУДАРА: "+error;
+   if(!a.socket->emit("player_airstrike",payload,error))a.notice="ОШИБКА АВИАУДАРА: "+error;else a.networkActionPending=true;
    a.activeAirstrike=0;return;
   }
   const std::string payload="{\"r\":"+std::to_string(a.row)+",\"c\":"+std::to_string(a.col)+"}";
-  if(!a.socket->emit("player_shoot",payload,error))a.notice="ОШИБКА ВЫСТРЕЛА: "+error;
+  if(a.match->enemyHasShot({a.row,a.col})){a.notice="ЭТА КЛЕТКА УЖЕ ОБСТРЕЛЯНА";return;}
+  if(!a.socket->emit("player_shoot",payload,error))a.notice="ОШИБКА ВЫСТРЕЛА: "+error;else a.networkActionPending=true;
   return;
  }
  if(a.activeAirstrike){
@@ -672,7 +678,7 @@ if(!a.battle&&a.menuPage==4){
 }
 if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)menuMove(a,-1);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)menuMove(a,1);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT&&a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume-5,0,100);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT&&a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume+5,0,100);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT&&a.menuPage==1&&a.menu==0)a.difficulty=(a.difficulty+2)%3;if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT&&a.menuPage==1&&a.menu==0)a.difficulty=(a.difficulty+1)%3;if(b==SDL_CONTROLLER_BUTTON_A)menuConfirm(a);if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.leftShoulderHeld=true;refreshHeldZoom(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.rightShoulderHeld=true;refreshHeldZoom(a);return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_Y){
- if(a.networkGame){std::string error;if(a.match->networkUseRadar()){if(!a.socket->emit("player_radar","{}",error))a.notice="ОШИБКА РАДАРА: "+error;else a.notice="РАДАР ЗАПРОШЕН";}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";}
+ if(a.networkGame){std::string error;if(a.networkActionPending){a.notice="ОЖИДАНИЕ ОТВЕТА СЕРВЕРА";}else if(a.match->networkUseRadar()){if(!a.socket->emit("player_radar","{}",error))a.notice="ОШИБКА РАДАРА: "+error;else{a.networkActionPending=true;a.notice="РАДАР ЗАПРОШЕН";}}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";}
  else{const auto scan=a.match->usePlayerRadar();if(scan.valid){a.radarCells=scan.cells;a.radarExpires=SDL_GetTicks()+8000;a.notice="РАДАР АКТИВЕН / 8 СЕКУНД";}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";}return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_X){if(a.activeAirstrike==0){if(a.match->playerAirstrikeUnlocked(1)&&!a.match->playerAirstrikeUsed(1))a.activeAirstrike=1;else if(a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;}else if(a.activeAirstrike==1&&a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;else a.activeAirstrike=0;a.notice=a.activeAirstrike?"АВИАУДАР "+std::to_string(a.activeAirstrike)+" / ВЫБЕРИТЕ ЦЕНТР":"АВИАУДАР ОТМЕНЁН";return;}
 if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_X)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit,-0.75f);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss,-0.75f);a.notice="НЕЛЬЗЯ ПОСТАВИТЬ КОРАБЛЬ В ЭТУ ПОЗИЦИЮ";}}if(b==SDL_CONTROLLER_BUTTON_Y){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.placingMineMode&&a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col})){if(a.networkGame&&a.socket){std::string error;const std::string payload="{\"r\":"+std::to_string(a.row)+",\"c\":"+std::to_string(a.col)+"}";a.socket->emit("place_mine",payload,error);}naval_audio::play(naval_audio::Sound::Mine,-0.75f);if(a.match->playerMinesAvailable()==0){a.placingMineMode=false;refreshHeldZoom(a);}}else a.notice="НЕЛЬЗЯ УСТАНОВИТЬ МИНУ В ЭТУ КЛЕТКУ";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){if(a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){a.placingMineMode=!a.placingMineMode;if(a.placingMineMode){for(int r=0;r<a.match->size();++r){bool found=false;for(int c=0;c<a.match->size();++c)if(a.match->canPlacePlayerMine({r,c})){a.row=r;a.col=c;found=true;break;}if(found)break;}}refreshHeldZoom(a);a.notice=a.placingMineMode?"ВЫБЕРИТЕ КЛЕТКУ НА СВОЁМ ПОЛЕ":"";}}
