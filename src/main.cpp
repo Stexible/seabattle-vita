@@ -135,29 +135,6 @@ bool radarInfo(const App&a,naval::Cell cell,bool&ship){
  for(const auto&scan:a.radarCells)if(scan.cell.row==cell.row&&scan.cell.col==cell.col){ship=scan.ship;return true;}
  return false;
 }
-void boardZoom(SDL_Renderer*r,const App&a){
- if(!a.match||a.zoomField==0)return;
- background(r);const auto&m=*a.match;const bool own=a.zoomField==1;
- const auto&b=own?m.playerBoard():m.enemyBoard();const int n=m.size(),cell=n==15?26:33,extent=n*cell;
- const int ox=(W-extent)/2,oy=122;
- text(r,32,18,own?"MY FIELD  /  ZOOM":"OPPONENT FIELD  /  ZOOM",22,TEXT,true);
- text(r,34,49,own?"FLEET OVERVIEW":(a.activeAirstrike?"AIRSTRIKE "+std::to_string(a.activeAirstrike)+"  /  SELECT CENTER":"AIMING VIEW  /  SELECT A TARGET"),12,CYAN,true);
- panel(r,ox-34,80,extent+68,420);
- for(int c=0;c<n;++c)text(r,ox+c*cell+(cell>=30?10:7),oy-20,std::string(1,static_cast<char>('A'+c)),cell>=30?12:10,MUTED,true);
- for(int y=0;y<n;++y){
-  text(r,ox-(n==15?21:25),oy+y*cell+(cell>=30?10:8),std::to_string(y+1),cell>=30?11:9,MUTED,true);
-  for(int x=0;x<n;++x){
-   bool selected=!own&&y==a.row&&x==a.col&&!m.over()&&m.playerTurn();
-   if(!own&&a.activeAirstrike&&std::abs(y-a.row)<=1&&std::abs(x-a.col)<=1)selected=true;
-   bool radarShip=false;const bool radar=!own&&radarInfo(a,{y,x},radarShip);
-   drawCell(r,ox+x*cell,oy+y*cell,cell,b.cells[y][x],own,selected,!own&&m.over()&&!m.playerWon(),own?m.playerFog({y,x}):m.enemyFog({y,x}),own&&m.playerMine({y,x}),own?m.playerCrater({y,x}):m.enemyCrater({y,x}),radar,radarShip);
-  }
- }
- const auto alive=[](const naval::Board&board){int count=0;for(const auto&s:board.ships)if(!s.sunk)++count;return count;};
- text(r,ox,oy+extent+10,own?"YOUR FLEET  ":"ENEMY FLEET  ",12,{105,184,204,255},true);
- text(r,ox+125,oy+extent+10,std::to_string(alive(b))+" / "+std::to_string(b.ships.size())+" SHIPS"+(own&&m.playerMinesAvailable()>0?"  /  MINES "+std::to_string(m.playerMinesAvailable()):""),12,TEXT,true);
- footer(r,own&&m.playerMinesAvailable()>0?"CROSS  PLACE MINE":(own?"R  BOTH FIELDS":"CROSS  FIRE / X STRIKE"),own?"L  ENEMY ZOOM":"R  MY FIELD ZOOM");
-}
 void move(App&a,int dx,int dy){if(a.battle&&a.match){int n=a.match->size();a.col=std::clamp(a.col+dx,0,n-1);a.row=std::clamp(a.row+dy,0,n-1);}else if(!a.battle){if(dy<0)a.menu=(a.menu+3)%4;else if(dy>0)a.menu=(a.menu+1)%4;}}
 void setMoveDirection(App&a,int dx,int dy,bool immediate){if(dx==a.moveDx&&dy==a.moveDy)return;a.moveDx=dx;a.moveDy=dy;a.moveRepeating=false;if(dx||dy){if(immediate)move(a,dx,dy);a.nextMove=SDL_GetTicks()+230;}}
 void updateMovement(App&a){if((!a.moveDx&&!a.moveDy)||SDL_GetTicks()<a.nextMove)return;move(a,a.moveDx,a.moveDy);a.moveRepeating=true;a.nextMove=SDL_GetTicks()+92;}
