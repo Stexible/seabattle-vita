@@ -21,7 +21,7 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Ships are placed straight, in bounds, and may not touch diagonally or orthogonally.
 - Player and AI turns, hit/miss tracking, sunk ships, and win/loss detection.
 - AI hunts around successful hits and otherwise searches using a checkerboard pattern.
-- Main menu has nested AI, multiplayer and settings pages. AI offers classic 10x10 and extended 15x15. Opening Multiplayer as a guest first shows an authentication gate with sign-in and registration entries; credential entry and network authentication remain pending the network client. Settings include master volume and the currently available Russian language.
+- Main menu has nested AI, multiplayer and settings pages. AI offers classic 10x10 and extended 15x15. Opening Multiplayer shows Internet and Local modes. Selecting Internet while signed out opens the sign-in/registration gate; Local mode is intended to use a separate offline nickname and must not require an online account. Credential entry and network authentication remain pending the network client. Settings include master volume and the currently available Russian language.
 - D-pad / left stick moves the target; × fires; □ selects an airstrike; △ activates radar; ○ enters mine placement. Mine placement automatically focuses the player field and selects a legal cell. START opens a confirmation before returning to the menu.
 - Hold L to zoom your own field; hold R to zoom the opponent field. Releasing restores the default layout. Zoom transitions take 75 ms; the enlarged field is drawn above the reduced field.
 - Shooting into fog disperses it and consumes the turn. The cell is then available to target again on a later turn, matching the browser game.
@@ -33,7 +33,7 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Front touchscreen can place a ship or select a target cell.
 - Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback restricted to the field being attacked. Battle sounds are panned 75% toward the field where the shot occurs; master volume is adjustable in settings and defaults louder.
 
-This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are implemented in the native model and Vita battle UI. Accounts, credential entry, online rooms, LAN authentication/rooms, chat and leaderboard are still pending. Both internet and LAN multiplayer require an authenticated player; internet registration uses the existing server account service.
+This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are implemented in the native model and Vita battle UI. Accounts, credential entry, online rooms, LAN authentication/rooms, chat and leaderboard are still pending. Internet multiplayer requires an authenticated SeaBattle account. LAN multiplayer uses a separate offline nickname, does not enter the global leaderboard, and must remain usable without internet access.
 
 ## Source game rules
 
