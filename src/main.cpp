@@ -390,9 +390,9 @@ void battleFooter(SDL_Renderer*r,const App&a){
  else {
   hints.push_back({"× — Огонь",turn});
   int airCount=(m.playerAirstrikeUnlocked(1)&&!m.playerAirstrikeUsed(1))+(m.playerAirstrikeUnlocked(2)&&!m.playerAirstrikeUsed(2));
-  hints.push_back({"□ — Авиаудар"+(airCount?" (x"+std::to_string(airCount)+")":""),turn&&air});
-  hints.push_back({"△ — Радар"+(radar?" (x1)":""),turn&&radar});
-  hints.push_back({"○ — Мины"+(mines?" (x"+std::to_string(m.playerMinesAvailable())+")":""),turn&&mines});
+  hints.push_back({std::string("□ — Авиаудар")+(airCount?" (x"+std::to_string(airCount)+")":""),turn&&air});
+  hints.push_back({std::string("△ — Радар")+(radar?" (x1)":""),turn&&radar});
+  hints.push_back({std::string("○ — Мины")+(mines?" (x"+std::to_string(m.playerMinesAvailable())+")":""),turn&&mines});
  }
  int x=26;
  for(const auto&h:hints){
