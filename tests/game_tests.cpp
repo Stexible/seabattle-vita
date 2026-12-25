@@ -115,6 +115,24 @@ int main() {
     assert(incomingNetworkShot.valid);
     assert(!networkMatch.enemyHasShot({9, 9}));
 
+    // A mine triggered on the opponent's field grants the opponent three turns.
+    naval::Match networkBonus(10, true);
+    networkBonus.autoPlaceRemainingPlayerShips();
+    networkBonus.networkSetEnemyFleet({{"4_0", 4}}, {});
+    networkBonus.networkSetTurn(true);
+    networkBonus.networkApplyPlayerShot({0, 0}, false, false, "", {}, false, true);
+    assert(networkBonus.aiMineBonusTurns() == 3);
+    naval::Cell opponentMiss{-1, -1};
+    for (int r = 0; r < 10 && opponentMiss.row < 0; ++r)
+        for (int c = 0; c < 10 && opponentMiss.row < 0; ++c)
+            if (networkBonus.playerBoard().cells[r][c] == 0 && !networkBonus.playerFog({r,c}))
+                opponentMiss = {r,c};
+    assert(opponentMiss.row >= 0);
+    networkBonus.networkSetTurn(false);
+    const auto opponentMissResult = networkBonus.networkReceiveShot(opponentMiss);
+    assert(opponentMissResult.valid && !opponentMissResult.hit);
+    assert(!networkBonus.playerTurn() && networkBonus.aiMineBonusTurns() == 2);
+
     naval::Match extendedFog(15);
     assert(extendedFog.playerFogCount() == 12);
     assert(extendedFog.enemyFogCount() == 12);
