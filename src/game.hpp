@@ -242,7 +242,7 @@ public:
                                 bool fogAbsorbed,bool mineTriggered) {
         if (!inBounds(cell)) return;
         const int k=key(cell);
-        enemy_.fired.insert(k);
+        player_.fired.insert(k);
         if (fogAbsorbed) {
             enemy_.fog.erase(k);
         } else if (mineTriggered) {
@@ -270,12 +270,12 @@ public:
             else playerTurn_=false;
         }
     }
-    bool enemyHasShot(Cell cell) const { return inBounds(cell) && enemy_.fired.count(key(cell))!=0; }
+    bool enemyHasShot(Cell cell) const { return inBounds(cell) && player_.fired.count(key(cell))!=0; }
     bool networkCanAirstrike(Cell center) const {
         if(!inBounds(center))return false;
         for(int dr=-1;dr<=1;++dr)for(int dc=-1;dc<=1;++dc){
             Cell cell{center.row+dr,center.col+dc};
-            if(inBounds(cell)&&enemy_.fired.count(key(cell)))return false;
+            if(inBounds(cell)&&player_.fired.count(key(cell)))return false;
         }
         return true;
     }
@@ -293,7 +293,7 @@ public:
         bool anyHit=false;
         for (const auto& item : results) {
             const Cell cell=item.cell;if(!inBounds(cell))continue;
-            const int k=key(cell);enemy_.fired.insert(k);enemy_.fog.erase(k);
+            const int k=key(cell);player_.fired.insert(k);enemy_.fog.erase(k);
             if(item.mineDestroyed){enemy_.craters.insert(k);enemy_.cells[cell.row][cell.col]=3;continue;}
             if(item.hit){anyHit=true;enemy_.cells[cell.row][cell.col]=2;}
             else enemy_.cells[cell.row][cell.col]=3;
@@ -315,8 +315,8 @@ public:
             if(!inBounds(cell))continue;
             const int k=key(cell);player_.fog.erase(k);
             AirstrikeCellResult item;item.cell=cell;item.fogCleared=true;
-            if(player_.fired.count(k)){result.cells.push_back(item);continue;}
-            player_.fired.insert(k);
+            if(enemy_.fired.count(k)){result.cells.push_back(item);continue;}
+            enemy_.fired.insert(k);
             if(player_.mines.erase(k)){item.mineDestroyed=true;player_.craters.insert(k);player_.cells[cell.row][cell.col]=3;}
             else if(player_.cells[cell.row][cell.col]==1){
                 item.hit=true;anyHit=true;player_.cells[cell.row][cell.col]=2;
