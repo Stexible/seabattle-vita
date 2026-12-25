@@ -211,6 +211,125 @@ public:
         return result;
     }
 
+    void networkSetTurn(bool yourTurn) { playerTurn_ = yourTurn; }
+    void networkSetEnemyFleet(const std::vector<std::pair<std::string,int>>& fleet,
+                              const std::vector<Cell>& fogCells) {
+        resetBoard(enemy_);
+        enemy_.ships.clear();
+        for (const auto& item : fleet) {
+            Ship ship; ship.id=item.first; ship.size=item.second;
+            enemy_.ships.push_back(std::move(ship));
+        }
+        for (const Cell cell : fogCells) if (inBounds(cell)) enemy_.fog.insert(key(cell));
+        over_=false; playerWon_=false;
+    }
+    ShotResult networkReceiveShot(Cell cell) {
+        if (over_ || playerTurn_ || !inBounds(cell)) return {};
+        ShotResult result=shoot(enemy_,player_,cell);
+        if (!result.valid) return result;
+        // The authoritative server records a fog-absorbed coordinate as spent.
+        if (result.fogAbsorbed) enemy_.fired.insert(key(cell));
+        if (result.mineTriggered) playerMineBonusTurns_+=3;
+        if (result.gameOver) { over_=true; playerWon_=false; }
+        playerTurn_=!result.hit;
+        return result;
+    }
+    void networkApplyPlayerShot(Cell cell,bool hit,bool sunk,
+                                const std::vector<Cell>& sunkCells,
+                                bool fogAbsorbed,bool mineTriggered) {
+        if (!inBounds(cell)) return;
+        const int k=key(cell);
+        enemy_.fired.insert(k);
+        if (fogAbsorbed) {
+            enemy_.fog.erase(k);
+        } else if (mineTriggered) {
+            enemy_.craters.insert(k);
+            enemy_.cells[cell.row][cell.col]=3;
+            playerTurn_=false;
+        } else if (hit) {
+            enemy_.cells[cell.row][cell.col]=2;
+            if (sunk) {
+                for (Ship& ship : enemy_.ships) {
+                    if (ship.sunk) continue;
+                    if (ship.id.empty()) continue;
+                    if (ship.id == "") continue;
+                }
+                // Server sends the complete sunk ship geometry only when it is destroyed.
+                for (Ship& ship : enemy_.ships) {
+                    if (ship.cells.empty() && ship.size==static_cast<int>(sunkCells.size())) {
+                        ship.cells=sunkCells; ship.sunk=true;
+                        for (const Cell p : sunkCells) if (inBounds(p)) enemy_.cells[p.row][p.col]=4;
+                        awardPlayerShip(ship.size); break;
+                    }
+                }
+            }
+            playerTurn_=true;
+        } else {
+            enemy_.cells[cell.row][cell.col]=3;
+            if (playerMineBonusTurns_>0) { --playerMineBonusTurns_; playerTurn_=true; }
+            else playerTurn_=false;
+        }
+        if (fogAbsorbed) {
+            if (playerMineBonusTurns_>0) { --playerMineBonusTurns_; playerTurn_=true; }
+            else playerTurn_=false;
+        }
+    }
+    bool networkUseRadar() {
+        if (!extended_ || !playerTurn_ || !playerRadarUnlocked_ || playerRadarUsed_) return false;
+        playerRadarUsed_=true; return true;
+    }
+    bool networkUseAirstrike(int which) {
+        if (!extended_ || !playerTurn_) return false;
+        if (which==1 && playerAirstrike1Unlocked_ && !playerAirstrike1Used_) {playerAirstrike1Used_=true;return true;}
+        if (which==2 && playerAirstrike2Unlocked_ && !playerAirstrike2Used_) {playerAirstrike2Used_=true;return true;}
+        return false;
+    }
+    void networkApplyAirstrikeResults(const std::vector<AirstrikeCellResult>& results) {
+        bool anyHit=false;
+        for (const auto& item : results) {
+            const Cell cell=item.cell;if(!inBounds(cell))continue;
+            const int k=key(cell);enemy_.fired.insert(k);enemy_.fog.erase(k);
+            if(item.mineDestroyed){enemy_.craters.insert(k);enemy_.cells[cell.row][cell.col]=3;continue;}
+            if(item.hit){anyHit=true;enemy_.cells[cell.row][cell.col]=2;}
+            else enemy_.cells[cell.row][cell.col]=3;
+            if(item.sunk){
+                for(Ship& ship:enemy_.ships)if(ship.size==item.shipSize&&!ship.sunk&&ship.cells.empty()){
+                    ship.sunk=true;ship.cells.push_back(cell);
+                    for(const Cell p:ship.cells)if(inBounds(p))enemy_.cells[p.row][p.col]=4;
+                    break;
+                }
+            }
+        }
+        if(anyHit)playerTurn_=true;
+        else if(playerMineBonusTurns_>0){--playerMineBonusTurns_;playerTurn_=true;}
+        else playerTurn_=false;
+    }
+    AirstrikeResult networkReceiveAirstrike(const std::vector<Cell>& cells) {
+        AirstrikeResult result;bool anyHit=false;
+        for(const Cell cell:cells){
+            if(!inBounds(cell))continue;
+            const int k=key(cell);player_.fog.erase(k);
+            AirstrikeCellResult item;item.cell=cell;item.fogCleared=true;
+            if(player_.fired.count(k)){result.cells.push_back(item);continue;}
+            player_.fired.insert(k);
+            if(player_.mines.erase(k)){item.mineDestroyed=true;player_.craters.insert(k);player_.cells[cell.row][cell.col]=3;}
+            else if(player_.cells[cell.row][cell.col]==1){
+                item.hit=true;anyHit=true;player_.cells[cell.row][cell.col]=2;
+                for(Ship&ship:player_.ships){
+                    if(std::none_of(ship.cells.begin(),ship.cells.end(),[&](const Cell p){return p.row==cell.row&&p.col==cell.col;}))continue;
+                    const bool allHit=std::all_of(ship.cells.begin(),ship.cells.end(),[&](const Cell p){return player_.cells[p.row][p.col]==2||player_.cells[p.row][p.col]==4;});
+                    if(allHit&&!ship.sunk){ship.sunk=true;item.sunk=true;item.shipSize=ship.size;for(const Cell p:ship.cells)player_.cells[p.row][p.col]=4;}
+                    break;
+                }
+            }else player_.cells[cell.row][cell.col]=3;
+            result.cells.push_back(item);
+        }
+        result.valid=true;result.anyHit=anyHit;
+        result.gameOver=std::all_of(player_.ships.begin(),player_.ships.end(),[](const Ship&ship){return ship.sunk;});
+        if(result.gameOver){over_=true;playerWon_=false;}
+        playerTurn_=!anyHit;
+        return result;
+    }
     bool playerPlacementComplete() const { return placementSizes_.empty(); }
     int nextPlayerShipSize() const { return placementSizes_.empty() ? 0 : placementSizes_.front(); }
     std::size_t remainingPlayerShips() const { return placementSizes_.size(); }
@@ -229,7 +348,8 @@ public:
         if (!canPlacePlayerShip(start, horizontal)) return false;
         Ship ship;
         const std::size_t index = player_.ships.size();
-        ship.id = std::to_string(placementSizes_.front()) + "_" + std::to_string(index);
+        int sameSizeIndex=0; for(const Ship& placed:player_.ships) if(placed.size==placementSizes_.front()) ++sameSizeIndex;
+        ship.id = std::to_string(placementSizes_.front()) + "_" + std::to_string(sameSizeIndex);
         ship.size = placementSizes_.front();
         for (int i = 0; i < ship.size; ++i) {
             Cell p = horizontal ? Cell{start.row, start.col + i}
