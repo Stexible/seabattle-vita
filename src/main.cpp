@@ -207,6 +207,102 @@ std::string jsonStringField(const std::string&body,const std::string&key){
  pos+=token.size(); const auto end=body.find('"',pos);
  return end==std::string::npos?std::string{}:body.substr(pos,end-pos);
 }
+int jsonIntField(const std::string&json,const std::string&key,int fallback=0){
+ const std::string token="\""+key+"\":";auto p=json.find(token);if(p==std::string::npos)return fallback;
+ p+=token.size();while(p<json.size()&&json[p]==' ')++p;
+ return std::atoi(json.c_str()+p);
+}
+bool jsonBoolField(const std::string&json,const std::string&key,bool fallback=false){
+ const std::string token="\""+key+"\":";auto p=json.find(token);if(p==std::string::npos)return fallback;
+ p+=token.size();return json.compare(p,4,"true")==0;
+}
+std::vector<std::string> jsonObjectArray(const std::string&json,const std::string&key){
+ std::vector<std::string>out;const std::string token="\""+key+"\":[";auto p=json.find(token);
+ if(p==std::string::npos)return out;p+=token.size();int depth=0;bool quoted=false,escaped=false;std::size_t begin=0;
+ for(;p<json.size();++p){char c=json[p];if(quoted){if(escaped)escaped=false;else if(c=='\\')escaped=true;else if(c=='"')quoted=false;continue;}
+  if(c=='"'){quoted=true;continue;}if(c=='{'){if(depth++==0)begin=p;}else if(c=='}'&&depth>0){if(--depth==0)out.push_back(json.substr(begin,p-begin+1));}
+  else if(c==']'&&depth==0)break;
+ }return out;
+}
+std::vector<std::string> jsonStringArray(const std::string&json,const std::string&key){
+ std::vector<std::string>out;const std::string token="\""+key+"\":[";auto p=json.find(token);if(p==std::string::npos)return out;p+=token.size();
+ while(p<json.size()&&json[p]!=']'){if(json[p]=='"'){++p;std::string v;bool esc=false;for(;p<json.size();++p){char c=json[p];if(esc){v.push_back(c);esc=false;}else if(c=='\\')esc=true;else if(c=='"'){++p;break;}else v.push_back(c);}out.push_back(v);}else ++p;}return out;
+}
+std::vector<naval::Cell> jsonCellPairs(const std::string&json,const std::string&key){
+ std::vector<naval::Cell>out;const std::string token="\""+key+"\":[";auto p=json.find(token);if(p==std::string::npos)return out;p+=token.size();
+ while(p<json.size()&&json[p]!=']'){if(json[p]=='['){++p;while(p<json.size()&&(json[p]==' '||json[p]==','))++p;char*end=nullptr;int r=std::strtol(json.c_str()+p,&end,10);if(end==json.c_str()+p)break;p=static_cast<std::size_t>(end-json.c_str());while(p<json.size()&&(json[p]==' '||json[p]==','))++p;int c=std::strtol(json.c_str()+p,&end,10);if(end==json.c_str()+p)break;p=static_cast<std::size_t>(end-json.c_str());while(p<json.size()&&json[p]!=']')++p;if(p<json.size())++p;out.push_back({r,c});}else ++p;}return out;
+}
+void startNetworkSetup(App&a,int size){
+ try{
+  a.menuPage=0;a.menu=0;a.match=std::make_unique<naval::Match>(size,true,a.difficulty);
+  a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;
+  a.placementHorizontal=true;a.zoomField=0;a.zoomBlend=0;a.zoomFrom=0;a.zoomTarget=0;
+  a.activeAirstrike=0;a.placingMineMode=false;a.radarCells.clear();a.radarExpires=0;
+  a.networkWaiting=false;a.networkReadySent=false;a.notice.clear();
+ }catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ СЕТЕВОЙ ИГРЫ: ")+e.what();}
+}
+void processNetworkEvents(App&a){
+ if(!a.socket)return;
+ for(const auto&e:a.socket->takeEvents()){
+  const std::string&j=e.payload;
+  if(e.name=="room_created"){
+   a.roomCode=jsonStringField(j,"code");a.networkStatus="ОЖИДАНИЕ СОПЕРНИКА";a.menuPage=7;
+  }else if(e.name=="room_joined"){
+   a.roomCode=jsonStringField(j,"code");const std::string mode=jsonStringField(j,"mode");
+   a.networkMode=mode=="extended"?1:0;a.networkHost=false;
+   startNetworkSetup(a,a.networkMode?15:10);
+  }else if(e.name=="opponent_joined"){
+   a.networkStatus="СОПЕРНИК ПОДКЛЮЧИЛСЯ — РАССТАВЬТЕ ФЛОТ";
+   startNetworkSetup(a,a.networkMode?15:10);
+  }else if(e.name=="opponent_ready"){
+   a.notice="СОПЕРНИК ГОТОВ. ОТПРАВЬТЕ СВОЮ РАССТАНОВКУ.";
+  }else if(e.name=="battle_start"){
+   if(!a.match)continue;
+   std::vector<std::pair<std::string,int>>fleet;
+   for(const auto&item:jsonObjectArray(j,"ships"))fleet.push_back({jsonStringField(item,"id"),jsonIntField(item,"size")});
+   std::vector<naval::Cell>fog;
+   for(const auto&value:jsonStringArray(j,"fogCells")){const auto comma=value.find(',');if(comma!=std::string::npos)fog.push_back({std::atoi(value.substr(0,comma).c_str()),std::atoi(value.substr(comma+1).c_str())});}
+   a.match->networkSetEnemyFleet(fleet,fog);a.match->networkSetTurn(jsonBoolField(j,"yourTurn"));
+   a.networkWaiting=false;a.notice.clear();
+  }else if(e.name=="enemy_shot"&&a.match){
+   naval::Cell c{jsonIntField(j,"r"),jsonIntField(j,"c")};auto result=a.match->networkReceiveShot(c);
+   if(result.valid){a.fxRow=c.row;a.fxCol=c.col;a.fxOnEnemy=false;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();
+    naval_audio::play(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss)),-0.75f);}
+  }else if(e.name=="shot_result"&&a.match){
+   naval::Cell c{jsonIntField(j,"r"),jsonIntField(j,"c")};
+   const auto sunkCells=jsonCellPairs(j,"sunkCells");
+   const bool hit=jsonBoolField(j,"hit"),sunk=jsonBoolField(j,"sunk"),fog=jsonBoolField(j,"fogAbsorbed"),mine=jsonBoolField(j,"mineTriggered");
+   a.match->networkApplyPlayerShot(c,hit,sunk,jsonStringField(j,"sunkId"),sunkCells,fog,mine);
+   a.fxRow=c.row;a.fxCol=c.col;a.fxOnEnemy=true;a.fxHit=hit;a.fxSunk=sunk;a.fxStarted=SDL_GetTicks();
+   naval_audio::play(mine?naval_audio::Sound::Mine:(sunk?naval_audio::Sound::Sunk:(hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss)),0.75f);
+  }else if(e.name=="enemy_airstrike"&&a.match){
+   std::vector<naval::Cell>cells;for(const auto&item:jsonObjectArray(j,"cells"))cells.push_back({jsonIntField(item,"r"),jsonIntField(item,"c")});
+   auto result=a.match->networkReceiveAirstrike(cells);a.fxRow=cells.empty()?-1:cells.front().row;a.fxCol=cells.empty()?-1:cells.front().col;a.fxOnEnemy=false;a.fxHit=result.anyHit;a.fxSunk=false;a.fxStarted=SDL_GetTicks();
+   naval_audio::play(naval_audio::Sound::Miss,-0.75f);
+  }else if(e.name=="airstrike_result"&&a.match){
+   std::vector<naval::AirstrikeCellResult>results;
+   for(const auto&item:jsonObjectArray(j,"cells")){
+    naval::AirstrikeCellResult v;v.cell={jsonIntField(item,"r"),jsonIntField(item,"c")};
+    v.hit=jsonBoolField(item,"hit");v.sunk=jsonBoolField(item,"sunk");v.shipSize=jsonIntField(item,"shipSize");
+    v.sunkId=jsonStringField(item,"sunkId");v.sunkCells=jsonCellPairs(item,"sunkCells");results.push_back(v);
+   }
+   a.match->networkApplyAirstrikeResults(results);
+  }else if(e.name=="radar_result"&&a.match){
+   a.radarCells.clear();for(const auto&item:jsonObjectArray(j,"cells"))a.radarCells.push_back({{jsonIntField(item,"r"),jsonIntField(item,"c")},jsonBoolField(item,"ship")});
+   a.radarExpires=SDL_GetTicks()+8000;
+  }else if(e.name=="game_over"&&a.match){
+   a.match->networkFinish(jsonStringField(j,"winner")!="player");
+  }else if((e.name=="opponent_left"||e.name=="opponent_surrendered")&&a.match){
+   a.match->networkFinish(true);a.notice="СОПЕРНИК ПОКИНУЛ МАТЧ";
+  }else if(e.name=="error_msg"){
+   a.notice=j.size()>1&&j.front()=='"'?j.substr(1,j.size()-2):j;
+  }else if(e.name=="transport_error"||e.name=="connect_error"){
+   a.notice="СЕТЕВОЕ СОЕДИНЕНИЕ: "+j;
+  }else if(e.name=="disconnected"){
+   a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ЗАКРЫТО";
+  }
+ }
+}
 bool restoreOnlineSession(App&a){
  if(a.sessionCookie.empty())return false;
  std::string error;
