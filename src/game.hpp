@@ -270,6 +270,15 @@ public:
             else playerTurn_=false;
         }
     }
+    bool enemyHasShot(Cell cell) const { return inBounds(cell) && enemy_.fired.count(key(cell))!=0; }
+    bool networkCanAirstrike(Cell center) const {
+        if(!inBounds(center))return false;
+        for(int dr=-1;dr<=1;++dr)for(int dc=-1;dc<=1;++dc){
+            Cell cell{center.row+dr,center.col+dc};
+            if(inBounds(cell)&&enemy_.fired.count(key(cell)))return false;
+        }
+        return true;
+    }
     bool networkUseRadar() {
         if (!extended_ || !playerTurn_ || !playerRadarUnlocked_ || playerRadarUsed_) return false;
         playerRadarUsed_=true; return true;
