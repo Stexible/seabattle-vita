@@ -4,6 +4,8 @@ This document records the existing server contract for the Vita client. It is in
 
 ## Authentication and session
 
+Both internet multiplayer and LAN multiplayer require an authenticated player. Opening the Multiplayer menu while signed out must show the authentication gate before either mode can be entered. Internet accounts are registered on the existing SeaBattle server; the server accepts `username` as the player nickname and a password. Current registration validation: username 2–24 ASCII letters/digits/underscore; password 8–128 characters with at least one digit. LAN authentication is also required, but its identity/credential authority must be specified separately from the internet account service; do not silently make LAN depend on internet availability.
+
 The server exposes:
 
 - `POST /api/auth/login` with JSON `{ "username": "...", "password": "..." }`
