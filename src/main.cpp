@@ -416,7 +416,7 @@ void refreshPlayerStatus(App&a){
  }else{
   a.serverOnline=response.status>0;
   if(response.status==200){a.authenticated=true;a.accountName=jsonStringField(response.body,"username");if(!response.sessionCookie.empty())a.sessionCookie=response.sessionCookie;}
-  else if(response.status==401||response.status==403){a.authenticated=false;a.accountName.clear();a.sessionCookie.clear();savePersistentState(a);}
+  else if(response.status==401||response.status==403){a.authenticated=false;a.accountName.clear();a.sessionCookie.clear();a.leaderboard.clear();a.leaderboardPosition=0;a.nextLeaderboardCheck=0;savePersistentState(a);}
   else if(response.status>=500){a.authenticated=false;}
  }
  a.nextStatusCheck=SDL_GetTicks()+30000;
@@ -425,7 +425,7 @@ void submitAuth(App&a){
  if(a.authMode==2){
   std::string error; naval_net::HttpResponse response;
   if(naval_net::initialize(error)) naval_net::request("POST","/api/auth/logout","{}",a.sessionCookie,response,error);
-  a.sessionCookie.clear(); a.authenticated=false; a.accountName.clear();
+  a.sessionCookie.clear(); a.authenticated=false; a.accountName.clear();a.leaderboard.clear();a.leaderboardPosition=0;a.nextLeaderboardCheck=0;
   savePersistentState(a); a.authMode=0; a.notice="ВЫ ВЫШЛИ ИЗ АККАУНТА"; return;
  }
  if(a.authUsername.empty()||a.authPassword.empty()){a.notice="ВВЕДИТЕ ЛОГИН И ПАРОЛЬ";return;}
@@ -449,7 +449,7 @@ void submitAuth(App&a){
  if(response.sessionCookie.empty()){a.notice="СЕРВЕР НЕ ВЕРНУЛ COOKIE СЕССИИ";return;}
  a.sessionCookie=response.sessionCookie; a.accountName=jsonStringField(response.body,"username");
  if(a.accountName.empty())a.accountName=a.authUsername;
- a.authenticated=true;a.serverOnline=true;a.nextStatusCheck=SDL_GetTicks()+30000; a.authPassword.clear(); a.authMode=2; a.notice="АВТОРИЗАЦИЯ УСПЕШНА";
+ a.authenticated=true;a.serverOnline=true;a.nextStatusCheck=SDL_GetTicks()+30000;a.nextLeaderboardCheck=0;a.leaderboard.clear();a.leaderboardPosition=0; a.authPassword.clear(); a.authMode=2; a.notice="АВТОРИЗАЦИЯ УСПЕШНА";
  savePersistentState(a);
 }
 void authKeyPress(App&a){
