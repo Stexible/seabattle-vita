@@ -30,11 +30,14 @@ struct Board {
     std::vector<Ship> ships;
     std::set<int> fired;
     std::set<int> fog;
+    std::set<int> mines;
+    std::set<int> craters;
 };
 
 struct ShotResult {
     bool valid = false;
     bool fogAbsorbed = false;
+    bool mineTriggered = false;
     bool hit = false;
     bool sunk = false;
     bool gameOver = false;
@@ -68,6 +71,21 @@ public:
     bool enemyFog(Cell cell) const { return enemy_.fog.count(key(cell)) != 0; }
     std::size_t playerFogCount() const { return player_.fog.size(); }
     std::size_t enemyFogCount() const { return enemy_.fog.size(); }
+    int playerMinesAvailable() const { return playerMinesAvailable_; }
+    int playerMineBonusTurns() const { return playerMineBonusTurns_; }
+    int aiMineBonusTurns() const { return aiMineBonusTurns_; }
+    bool playerMine(Cell cell) const { return player_.mines.count(key(cell)) != 0; }
+    bool playerCrater(Cell cell) const { return player_.craters.count(key(cell)) != 0; }
+    bool enemyCrater(Cell cell) const { return enemy_.craters.count(key(cell)) != 0; }
+    bool placePlayerMine(Cell cell) {
+        if (!extended_ || playerMinesAvailable_ <= 0 || !inBounds(cell)) return false;
+        const int k = key(cell);
+        if (player_.cells[cell.row][cell.col] != 0 || player_.mines.count(k) ||
+            enemy_.fired.count(k)) return false;
+        player_.mines.insert(k);
+        --playerMinesAvailable_;
+        return true;
+    }
     bool playerPlacementComplete() const { return placementSizes_.empty(); }
     int nextPlayerShipSize() const { return placementSizes_.empty() ? 0 : placementSizes_.front(); }
     std::size_t remainingPlayerShips() const { return placementSizes_.size(); }
@@ -110,11 +128,16 @@ public:
         if (over_ || !playerTurn_) return {};
         ShotResult result = shoot(player_, enemy_, cell);
         if (!result.valid) return result;
+        if (result.sunk && result.shipSize == 3 && extended_) ++playerMinesAvailable_;
         if (result.gameOver) {
             over_ = true;
             playerWon_ = true;
-        } else if (!result.hit) {
+        } else if (result.mineTriggered) {
+            aiMineBonusTurns_ += 3;
             playerTurn_ = false;
+        } else if (!result.hit) {
+            if (playerMineBonusTurns_ > 0) --playerMineBonusTurns_;
+            else playerTurn_ = false;
         }
         return result;
     }
@@ -149,12 +172,19 @@ public:
         if (over_ || playerTurn_) return {};
         ShotResult result = shoot(enemy_, player_, cell);
         if (!result.valid) return result;
-        if (result.sunk) aiTargets_.clear();
+        if (result.sunk) {
+            aiTargets_.clear();
+            if (result.shipSize == 3 && extended_) placeAiMine();
+        }
         if (result.gameOver) {
             over_ = true;
             playerWon_ = false;
-        } else if (!result.hit) {
+        } else if (result.mineTriggered) {
+            playerMineBonusTurns_ += 3;
             playerTurn_ = true;
+        } else if (!result.hit) {
+            if (aiMineBonusTurns_ > 0) --aiMineBonusTurns_;
+            else playerTurn_ = true;
         }
         return result;
     }
@@ -170,6 +200,9 @@ private:
     std::mt19937 rng_;
     std::vector<Cell> aiTargets_;
     std::vector<int> placementSizes_;
+    int playerMinesAvailable_ = 0;
+    int playerMineBonusTurns_ = 0;
+    int aiMineBonusTurns_ = 0;
 
     int key(Cell c) const { return c.row * size_ + c.col; }
     bool inBounds(Cell c) const {
@@ -181,6 +214,23 @@ private:
         board.ships.clear();
         board.fired.clear();
         board.fog.clear();
+        board.mines.clear();
+        board.craters.clear();
+    }
+
+    void placeAiMine() {
+        std::vector<Cell> candidates;
+        for (int r = 0; r < size_; ++r) {
+            for (int c = 0; c < size_; ++c) {
+                Cell cell{r, c};
+                const int k = key(cell);
+                if (enemy_.cells[r][c] == 0 && !enemy_.mines.count(k) &&
+                    !player_.fired.count(k)) candidates.push_back(cell);
+            }
+        }
+        if (candidates.empty()) return;
+        std::shuffle(candidates.begin(), candidates.end(), rng_);
+        enemy_.mines.insert(key(candidates.front()));
     }
 
     void generateFog(Board& board) {
@@ -284,6 +334,11 @@ private:
         result.valid = true;
         if (defender.fog.erase(k) != 0) {
             result.fogAbsorbed = true;
+            return result;
+        }
+        if (defender.mines.erase(k) != 0) {
+            defender.craters.insert(k);
+            result.mineTriggered = true;
             return result;
         }
         int& value = defender.cells[cell.row][cell.col];
