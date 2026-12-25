@@ -22,7 +22,8 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Player and AI turns, hit/miss tracking, sunk ships, and win/loss detection.
 - AI hunts around successful hits and otherwise searches using a checkerboard pattern.
 - D-pad / left stick moves the target; Cross fires; Circle returns to the menu.
-- L enlarges the opponent field; R enlarges your own field. Press the same shoulder again to restore both fields; the opposite shoulder switches focus.
+- L zooms the opponent field in while shrinking your own; R does the reverse. Both fields stay visible and move smoothly between layouts. Press the active shoulder again to return to the default two-field layout; the opposite shoulder animates directly to the other focus.
+- Shooting into fog disperses it and consumes the turn. The cell is then available to target again on a later turn, matching the browser game.
 - Rear touch panel is disabled to prevent accidental input; front touchscreen remains active.
 - Manual fleet placement with live legal/illegal preview, horizontal/vertical rotation, and auto-fill for remaining ships.
 - Extended mode generates 12 fog cells on each field in one or two connected blobs. Shooting into fog clears it, absorbs the shot, and consumes the turn.
