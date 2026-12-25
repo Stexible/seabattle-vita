@@ -21,5 +21,5 @@ The existing SeaBattle server implementation in `Stexible/seabattle/server/game.
 
 - Implemented: extended fog generation, fog rendering, shot absorption and turn loss.
 - Implemented: mine rewards, mine placement validation, mine triggering, craters and bonus-turn accounting.
-- Pending: radar and airstrike model, UI and tests.
+- Implemented: radar unlock/use, five-cell reveal, airstrike unlock/use, 3x3 edge clipping, fog piercing, mine destruction without triggering, hit/miss turn rules and tests.
 - The native game model is the shared rules layer for the Vita client and the planned Vita-hosted LAN server. Do not duplicate rule calculations in the future HTTP/WebSocket transport layer.
