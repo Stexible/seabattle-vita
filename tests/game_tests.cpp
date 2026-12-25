@@ -114,6 +114,18 @@ int main() {
     assert(fogShot.valid && fogShot.fogAbsorbed && !fogShot.hit);
     assert(!extendedFog.enemyFog(fogTarget));
     assert(!extendedFog.playerTurn());
+    assert(!extendedFog.playerHasShot(fogTarget));
+    naval::Cell aiWater{-1, -1};
+    for (int r = 0; r < 15 && aiWater.row < 0; ++r)
+        for (int c = 0; c < 15 && aiWater.row < 0; ++c)
+            if (extendedFog.playerBoard().cells[r][c] == 0 && !extendedFog.playerFog({r,c}))
+                aiWater = {r,c};
+    assert(aiWater.row >= 0);
+    const auto aiTurn = extendedFog.aiShoot(aiWater);
+    assert(aiTurn.valid && extendedFog.playerTurn());
+    const auto retarget = extendedFog.playerShoot(fogTarget);
+    assert(retarget.valid && !retarget.fogAbsorbed);
+
 
     auto mineTestPtr = matchWithClearShips({3}, true);
     assert(mineTestPtr != nullptr);
