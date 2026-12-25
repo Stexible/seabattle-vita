@@ -163,14 +163,15 @@ void menu(SDL_Renderer*r,const App&a){
  if(a.menuPage==6){drawRoomCode(r,a);return;}
  if(a.menuPage==7){drawNetworkLobby(r,a);return;}
  background(r);text(r,58,42,"МОРСКОЙ БОЙ",37,TEXT,true);text(r,61,87,"МОРСКОЙ БОЙ  /  ВЕРСИЯ ДЛЯ VITA",13,{66,190,216,255},true);accent(r,60,119,340);
- const std::array<std::string,5> mainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ЛИДЕРЫ","ВЫХОД"};
+  const std::array<std::string,4> mainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ВЫХОД"};
+  const std::array<std::string,5> onlineMainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ЛИДЕРЫ","ВЫХОД"};
  const std::array<std::string,4> aiNames{"СЛОЖНОСТЬ: "+std::string(a.difficulty==0?"ЮНГА":(a.difficulty==1?"КАПИТАН":"АДМИРАЛ")),"КЛАССИЧЕСКИЙ 10 × 10","РАСШИРЕННЫЙ 15 × 15","НАЗАД"};
  const std::array<std::string,3> multiNames{"ИНТЕРНЕТ","ЛОКАЛЬНАЯ ИГРА","НАЗАД"};
  const std::array<std::string,4> networkNames{"РЕЖИМ: "+std::string(a.networkMode==0?"КЛАССИКА 10×10":"РАСШИРЕННЫЙ 15×15"),"СОЗДАТЬ КОМНАТУ","ПОДКЛЮЧИТЬСЯ ПО КОДУ","НАЗАД"};
  const std::array<std::string,3> settingsNames{"ГРОМКОСТЬ","ЯЗЫК","НАЗАД"};
  const std::array<std::string,3> authNames{"ВОЙТИ","РЕГИСТРАЦИЯ","НАЗАД"};
  const std::string* names=nullptr;int count=0;const char* heading="ГЛАВНОЕ МЕНЮ";
- if(a.menuPage==0){names=mainNames.data();count=(a.authenticated&&a.serverOnline)?5:4;}
+ if(a.menuPage==0){const bool showLeaders=a.authenticated&&a.serverOnline;names=showLeaders?onlineMainNames.data():mainNames.data();count=showLeaders?5:4;}
  else if(a.menuPage==1){names=aiNames.data();count=4;heading="ПРОТИВ ИИ";}
  else if(a.menuPage==2){names=multiNames.data();count=3;heading="МУЛЬТИПЛЕЕР";}
  else if(a.menuPage==3){names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
