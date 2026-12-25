@@ -89,8 +89,50 @@ void move(App&a,int dx,int dy){if(a.battle&&a.match){int n=a.match->size();a.col
 void setMoveDirection(App&a,int dx,int dy,bool immediate){if(dx==a.moveDx&&dy==a.moveDy)return;a.moveDx=dx;a.moveDy=dy;a.moveRepeating=false;if(dx||dy){if(immediate)move(a,dx,dy);a.nextMove=SDL_GetTicks()+230;}}
 void updateMovement(App&a){if((!a.moveDx&&!a.moveDy)||SDL_GetTicks()<a.nextMove)return;move(a,a.moveDx,a.moveDy);a.moveRepeating=true;a.nextMove=SDL_GetTicks()+92;}
 void playerFire(App&a){if(!a.match||a.match->over())return;auto result=a.match->playerShoot({a.row,a.col});if(result.valid){a.fxRow=a.row;a.fxCol=a.col;a.fxOnEnemy=true;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Win:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))));}if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+500;}
-void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.menu=(a.menu+3)%4;if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.menu=(a.menu+1)%4;if(b==SDL_CONTROLLER_BUTTON_A){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else a.notice=a.menu==2?"ONLINE PLAY WILL USE THE EXISTING SEABATTLE SERVER":"LEADERBOARD REQUIRES ACCOUNT CONNECTION";}if(b==SDL_CONTROLLER_BUTTON_B)a.running=false;return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.zoomField=a.zoomField==2?0:2;return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.zoomField=a.zoomField==1?0:1;return;}if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_Y)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss);a.notice="INVALID SHIP POSITION";}}if(b==SDL_CONTROLLER_BUTTON_X){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);else a.notice="INVALID MINE POSITION";}else playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.match.reset();}}
-void touch(App&a,const SDL_TouchFingerEvent&t){int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);if(!a.battle){if(x>=55&&x<=500&&y>=180&&y<=465){a.menu=std::clamp((y-185)/70,0,3);if(a.menu<2)startMatch(a,a.menu==0?10:15);}}else if(a.placing&&a.match){int cell=a.boardSize==15?19:27,ox=(W-a.boardSize*cell)/2,oy=172;if(x>=ox&&x<ox+a.boardSize*cell&&y>=oy&&y<oy+a.boardSize*cell){a.col=(x-ox)/cell;a.row=(y-oy)/cell;if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal))finishPlacement(a);}}else if(a.match&&!a.match->over()&&a.match->playerTurn()){int cell=a.boardSize==15?19:27;if(a.match->playerMinesAvailable()>0){int myX=105,myY=174;if(x>=myX&&x<myX+a.boardSize*cell&&y>=myY&&y<myY+a.boardSize*cell){a.col=(x-myX)/cell;a.row=(y-myY)/cell;if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);else a.notice="INVALID MINE POSITION";return;}}int ox=569,oy=174;if(x>=ox&&x<ox+a.boardSize*cell&&y>=oy&&y<oy+a.boardSize*cell){a.col=(x-ox)/cell;a.row=(y-oy)/cell;playerFire(a);}}}
+void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.menu=(a.menu+3)%4;if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.menu=(a.menu+1)%4;if(b==SDL_CONTROLLER_BUTTON_A){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else a.notice=a.menu==2?"ONLINE PLAY WILL USE THE EXISTING SEABATTLE SERVER":"LEADERBOARD REQUIRES ACCOUNT CONNECTION";}if(b==SDL_CONTROLLER_BUTTON_B)a.running=false;return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.zoomField=a.zoomField==2?0:2;return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.zoomField=a.zoomField==1?0:1;return;}if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_Y)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss);a.notice="INVALID SHIP POSITION";}}if(b==SDL_CONTROLLER_BUTTON_X){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);else a.notice="INVALID MINE POSITION";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.match.reset();}}
+void touch(App&a,const SDL_TouchFingerEvent&t){
+ int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
+ if(!a.battle){
+  if(x>=55&&x<=500&&y>=180&&y<=465){a.menu=std::clamp((y-185)/70,0,3);if(a.menu<2)startMatch(a,a.menu==0?10:15);}
+  return;
+ }
+ if(!a.match)return;
+ if(a.placing){
+  int cell=a.boardSize==15?19:27,ox=(W-a.boardSize*cell)/2,oy=172;
+  if(x>=ox&&x<ox+a.boardSize*cell&&y>=oy&&y<oy+a.boardSize*cell){
+   a.col=(x-ox)/cell;a.row=(y-oy)/cell;
+   if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal))finishPlacement(a);
+  }
+  return;
+ }
+ if(a.match->over()||!a.match->playerTurn())return;
+ if(a.zoomField!=0){
+  int cell=a.boardSize==15?24:33,ox=(W-a.boardSize*cell)/2,oy=122;
+  if(x<ox||x>=ox+a.boardSize*cell||y<oy||y>=oy+a.boardSize*cell)return;
+  a.col=(x-ox)/cell;a.row=(y-oy)/cell;
+  if(a.zoomField==1){
+   if(a.match->playerMinesAvailable()>0){
+    if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);
+    else a.notice="INVALID MINE POSITION";
+   }
+  }else playerFire(a);
+  return;
+ }
+ int cell=a.boardSize==15?19:27;
+ if(a.match->playerMinesAvailable()>0){
+  const int myX=105,myY=174;
+  if(x>=myX&&x<myX+a.boardSize*cell&&y>=myY&&y<myY+a.boardSize*cell){
+   a.col=(x-myX)/cell;a.row=(y-myY)/cell;
+   if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);
+   else a.notice="INVALID MINE POSITION";
+   return;
+  }
+ }
+ const int ox=569,oy=174;
+ if(x>=ox&&x<ox+a.boardSize*cell&&y>=oy&&y<oy+a.boardSize*cell){
+  a.col=(x-ox)/cell;a.row=(y-oy)/cell;playerFire(a);
+ }
+}
 void analog(App&a,SDL_GameController*c){if(!c)return;Sint16 x=SDL_GameControllerGetAxis(c,SDL_CONTROLLER_AXIS_LEFTX),y=SDL_GameControllerGetAxis(c,SDL_CONTROLLER_AXIS_LEFTY);int dx=0,dy=0;const int ax=std::abs(static_cast<int>(x)),ay=std::abs(static_cast<int>(y));if(std::max(ax,ay)>=14500){if(ax>ay)dx=x<0?-1:1;else dy=y<0?-1:1;}if(dx||dy){a.analogActive=true;if(dx!=a.moveDx||dy!=a.moveDy)setMoveDirection(a,dx,dy,true);}else if(a.analogActive){a.analogActive=false;a.moveDx=0;a.moveDy=0;a.moveRepeating=false;}}
 void keyDown(App&a,SDL_Renderer*r,SDL_Keycode k){switch(k){case SDLK_UP:setMoveDirection(a,0,-1,true);break;case SDLK_DOWN:setMoveDirection(a,0,1,true);break;case SDLK_LEFT:setMoveDirection(a,-1,0,true);break;case SDLK_RIGHT:setMoveDirection(a,1,0,true);break;case SDLK_RETURN:case SDLK_SPACE:button(a,r,SDL_CONTROLLER_BUTTON_A);break;case SDLK_ESCAPE:button(a,r,SDL_CONTROLLER_BUTTON_B);break;default:break;}}
 void keyUp(App&a,SDL_Keycode k){if((k==SDLK_UP&&a.moveDy==-1)||(k==SDLK_DOWN&&a.moveDy==1)||(k==SDLK_LEFT&&a.moveDx==-1)||(k==SDLK_RIGHT&&a.moveDx==1)){a.moveDx=0;a.moveDy=0;a.moveRepeating=false;}}
