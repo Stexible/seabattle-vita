@@ -136,7 +136,7 @@ void board(SDL_Renderer*r,const App&a){
   SDL_Color glow=a.fxSunk?SDL_Color{255,194,88,230}:(a.fxHit?SDL_Color{255,104,72,220}:SDL_Color{70,205,235,210});
   for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}}
  }
- footer(r,m.over()?"CROSS  RESTART     CIRCLE  MENU":(a.zoomBlend<-.5f&&m.playerMinesAvailable()>0?"CROSS  PLACE MINE":"X FIRE  /  CROSS STRIKE  /  TRIANGLE RADAR"),"L  MY FIELD ZOOM   /   R  ENEMY FIELD ZOOM");
+ footer(r,m.over()?"X  RESTART     CIRCLE  MENU":(a.zoomBlend<-.5f&&m.playerMinesAvailable()>0?"X  PLACE MINE":"X FIRE  /  CROSS STRIKE  /  TRIANGLE RADAR"),"L  MY FIELD ZOOM   /   R  ENEMY FIELD ZOOM");
 }
 bool radarInfo(const App&a,naval::Cell cell,bool&ship){
  if(SDL_GetTicks()>=a.radarExpires)return false;
