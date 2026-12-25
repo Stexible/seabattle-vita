@@ -1,6 +1,11 @@
 #pragma once
 
 #include <string>
+#include <atomic>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 namespace naval_net {
 
@@ -23,4 +28,26 @@ bool request(const std::string& method,
              HttpResponse& response,
              std::string& error);
 
+struct SocketEvent { std::string name; std::string payload; };
+class SocketIoClient {
+public:
+    SocketIoClient() = default;
+    ~SocketIoClient();
+    bool connect(const std::string& sessionCookie, std::string& error);
+    bool emit(const std::string& event, const std::string& jsonPayload, std::string& error);
+    std::vector<SocketEvent> takeEvents();
+    void disconnect();
+    bool connected() const { return connected_.load(); }
+private:
+    std::atomic<bool> running_{false};
+    std::atomic<bool> connected_{false};
+    std::thread pollThread_;
+    std::mutex eventsMutex_;
+    std::deque<SocketEvent> events_;
+    std::string sid_;
+    std::string cookie_;
+    unsigned int requestCounter_ = 0;
+    bool postPacket(const std::string& packet, std::string& error);
+    void pollLoop();
+};
 } // namespace naval_net
