@@ -67,7 +67,7 @@ const auto alive=[](const naval::Board&b){int count=0;for(const auto&s:b.ships)i
 void boardZoom(SDL_Renderer*r,const App&a){
  if(!a.match||a.zoomField==0)return;
  background(r);const auto&m=*a.match;const bool own=a.zoomField==1;
- const auto&b=own?m.playerBoard():m.enemyBoard();const int n=m.size(),cell=n==15?25:34,extent=n*cell;
+ const auto&b=own?m.playerBoard():m.enemyBoard();const int n=m.size(),cell=n==15?24:33,extent=n*cell;
  const int ox=(W-extent)/2,oy=122;
  text(r,32,18,own?"MY FIELD  /  ZOOM":"OPPONENT FIELD  /  ZOOM",22,TEXT,true);
  text(r,34,49,own?"FLEET OVERVIEW":"AIMING VIEW  /  SELECT A TARGET",12,CYAN,true);
