@@ -94,6 +94,42 @@ int main() {
     assert(!extendedFog.enemyFog(fogTarget));
     assert(!extendedFog.playerTurn());
 
+    naval::Match mineTest(15);
+    const naval::Ship* mineAwardShip = nullptr;
+    for (const auto& ship : mineTest.enemyBoard().ships) {
+        if (ship.size != 3) continue;
+        bool clearOfFog = true;
+        for (const auto cell : ship.cells) clearOfFog = clearOfFog && !mineTest.enemyFog(cell);
+        if (clearOfFog) { mineAwardShip = &ship; break; }
+    }
+    assert(mineAwardShip != nullptr);
+    for (const auto cell : mineAwardShip->cells) {
+        const auto hit = mineTest.playerShoot(cell);
+        assert(hit.valid && hit.hit);
+    }
+    assert(mineTest.playerMinesAvailable() == 1);
+    naval::Cell mineSpot{-1, -1};
+    for (int r = 0; r < 15 && mineSpot.row < 0; ++r)
+        for (int c = 0; c < 15 && mineSpot.row < 0; ++c)
+            if (mineTest.playerBoard().cells[r][c] == 0 && !mineTest.playerFog({r,c}))
+                mineSpot = {r,c};
+    assert(mineSpot.row >= 0);
+    assert(mineTest.placePlayerMine(mineSpot));
+    assert(mineTest.playerMine(mineSpot));
+    assert(mineTest.playerMinesAvailable() == 0);
+    naval::Cell missTarget{-1, -1};
+    for (int r = 0; r < 15 && missTarget.row < 0; ++r)
+        for (int c = 0; c < 15 && missTarget.row < 0; ++c)
+            if (mineTest.enemyBoard().cells[r][c] == 0 && !mineTest.enemyFog({r,c}))
+                missTarget = {r,c};
+    assert(missTarget.row >= 0);
+    const auto missBeforeMine = mineTest.playerShoot(missTarget);
+    assert(missBeforeMine.valid && !missBeforeMine.hit && !mineTest.playerTurn());
+    const auto mineHit = mineTest.aiShoot(mineSpot);
+    assert(mineHit.valid && mineHit.mineTriggered && !mineHit.hit);
+    assert(!mineTest.playerMine(mineSpot) && mineTest.playerCrater(mineSpot));
+    assert(mineTest.playerMineBonusTurns() == 3 && mineTest.playerTurn());
+
     naval::Match match(10);
     const auto& enemy = match.enemyBoard();
     int shots = 0;
