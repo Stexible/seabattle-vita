@@ -90,11 +90,9 @@ void drawAuth(SDL_Renderer*r,const App&a){
   footer(r,"□ — ВЫЙТИ","○ — НАЗАД"); return;
  }
  text(r,70,125,"КЛАВИАТУРА VITA",12,CYAN,true);
- const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
- const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
- const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%const std::array<std::string,4> rows{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};^*@"};
- const auto&rows=a.authSymbols?symbols:letters;^*@"};
- const auto&rows=a.authSymbols?symbols:letters;
+  const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+  const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%$&^*@"};
+  const auto&rows=a.authSymbols?symbols:letters;
  for(int row=0;row<4;++row)for(int col=0;col<10;++col){
   const int idx=row*10+col,x=65+col*46,y=160+row*58;
   std::string key=col<static_cast<int>(rows[row].size())?std::string(1,rows[row][col]):(idx==38?"DEL":"CLR");
@@ -219,11 +217,13 @@ void submitAuth(App&a){
 }
 void authKeyPress(App&a){
  if(a.authMode==2){submitAuth(a);return;}
- const int row=a.authKey/10,col=a.authKey%10;
+  const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+  const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%$&^*@"};
+  const auto&rows=a.authSymbols?symbols:letters;
  const std::array<std::string,4> rows{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
  if(row==3&&col==8){std::string&v=a.authFocus==0?a.authUsername:a.authPassword;if(!v.empty())v.pop_back();return;}
  if(row==3&&col==9){if(a.authFocus==0)a.authUsername.clear();else a.authPassword.clear();return;}
- char ch=rows[row][col]; if(!a.authCaps&&ch>='A'&&ch<='Z')ch=static_cast<char>(ch-'A'+'a'); std::string&field=a.authFocus==0?a.authUsername:a.authPassword;
+ char ch=rows[row][col]; if(!a.authSymbols&&!a.authCaps&&ch>='A'&&ch<='Z')ch=static_cast<char>(ch-'A'+'a'); std::string&field=a.authFocus==0?a.authUsername:a.authPassword;
  const std::size_t limit=a.authFocus==0?24:128; if(field.size()<limit)field.push_back(ch);
 }
 void menuConfirm(App&a){
