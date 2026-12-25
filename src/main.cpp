@@ -12,6 +12,11 @@
 #include <string>
 
 namespace {
+// Vita ELF packaging appends SCE metadata behind LOAD segment 0. Keep a
+// small, explicit read-only reserve so that metadata never collides with the
+// next 64 KiB-aligned LOAD segment (vita-elf-create boundary condition).
+[[gnu::used, gnu::section(".rodata.vita_padding"), gnu::aligned(16)]]
+const unsigned char vitaElfPadding[32 * 1024] = {1};
 constexpr int W=960,H=544;
 constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,255}, MUTED{105,143,170,255};
 struct App {
@@ -128,7 +133,6 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
  const int extent=static_cast<int>(n*v.cell);
  const int x=static_cast<int>(std::lround(v.x)),y=static_cast<int>(std::lround(v.y));
  const int cell=std::max(8,static_cast<int>(std::lround(v.cell)));
- const bool focused=own?a.zoomBlend<0:a.zoomBlend>0;
  const int fontSize=cell>=24?14:(cell>=18?10:8);
  const int labelSize=cell>=24?11:(cell>=18?8:6);
  panel(r,x-28,y-67,extent+56,extent+80);
