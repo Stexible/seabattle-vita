@@ -486,6 +486,9 @@ private:
         ShotResult result;
         result.valid = true;
         if (defender.fog.erase(k) != 0) {
+            // Match the browser AI behavior: fog absorbs this shot, but the
+            // cell becomes targetable again after the turn changes.
+            attacker.fired.erase(k);
             result.fogAbsorbed = true;
             return result;
         }
