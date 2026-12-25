@@ -26,10 +26,11 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Rear touch panel is disabled to prevent accidental input; front touchscreen remains active.
 - Manual fleet placement with live legal/illegal preview, horizontal/vertical rotation, and auto-fill for remaining ships.
 - Extended mode generates 12 fog cells on each field in one or two connected blobs. Shooting into fog clears it, absorbs the shot, and consumes the turn.
+- Sinking a 3-cell ship awards a mine. The player can place it on an empty cell of their own field (R to zoom the field, then Cross; front touchscreen also works). The AI places its own mines automatically. Triggering a mine transfers the turn to its owner and grants three bonus turns; a missed shot consumes one bonus turn.
 - Front touchscreen can place a ship or select a target cell.
 - Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback.
 
-This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog is implemented; mines, radar and airstrikes are still pending. Accounts, online rooms, chat and leaderboard are still pending.
+This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog and mines are implemented; radar and airstrikes are still pending. Accounts, online rooms, chat and leaderboard are still pending.
 
 ## Source game rules
 
@@ -73,7 +74,7 @@ The output package is `build/NavalStrikeVita.vpk`.
 ## Planned work
 
 1. Manual fleet placement UI with rotation, validation and auto-place.
-2. Extended 15x15 mechanics: mines, radar and airstrikes (fog is implemented).
+2. Extended 15x15 mechanics: radar and airstrikes (fog and mines are implemented).
 3. Difficulty levels and closer AI parity with the browser game.
 4. HTTPS authentication, session cookies, Socket.IO v4 multiplayer, reconnect handling and leaderboard.
 5. Device-side testing and layout tuning on the OLED screen.
