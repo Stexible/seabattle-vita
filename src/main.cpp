@@ -90,9 +90,10 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
  const bool focused=own?a.zoomBlend<0:a.zoomBlend>0;
  const int fontSize=cell>=24?14:(cell>=18?10:8);
  const int labelSize=cell>=24?11:(cell>=18?8:6);
- panel(r,x-28,y-67,extent+56,extent+91);
+ panel(r,x-28,y-67,extent+56,extent+80);
  text(r,x-6,y-55,own?"MY FIELD":"OPPONENT FIELD",fontSize,{90,203,220,255},true);
- text(r,x+extent-54,y-54,std::to_string(n)+" x "+std::to_string(n),labelSize,MUTED,true);
+ const auto alive=[](const naval::Board&board){int count=0;for(const auto&ship:board.ships)if(!ship.sunk)++count;return count;};
+ text(r,x+extent-72,y-54,std::to_string(alive(b))+"/"+std::to_string(b.ships.size()),labelSize,MUTED,true);
  accent(r,x-6,y-30,extent+12);
  for(int c=0;c<n;++c)
   text(r,x+c*cell+(cell>=24?8:(cell>=18?5:2)),y-19,std::string(1,static_cast<char>('A'+c)),labelSize,MUTED,true);
@@ -127,7 +128,7 @@ void board(SDL_Renderer*r,const App&a){
   SDL_Color glow=a.fxSunk?SDL_Color{255,194,88,230}:(a.fxHit?SDL_Color{255,104,72,220}:SDL_Color{70,205,235,210});
   for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}}
  }
- footer(r,m.over()?"CROSS  RESTART     CIRCLE  MENU":"CROSS FIRE  /  X STRIKE  /  Y RADAR","L  ENEMY ZOOM   /   R  MY FIELD");
+ footer(r,m.over()?"CROSS  RESTART     CIRCLE  MENU":(a.zoomBlend<-.5f&&m.playerMinesAvailable()>0?"CROSS  PLACE MINE":"CROSS FIRE  /  X STRIKE  /  Y RADAR"),"L  ENEMY ZOOM   /   R  MY FIELD");
 }
 bool radarInfo(const App&a,naval::Cell cell,bool&ship){
  if(SDL_GetTicks()>=a.radarExpires)return false;
