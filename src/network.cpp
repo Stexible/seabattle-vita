@@ -321,8 +321,8 @@ void SocketIoClient::pollLoop(){
    if(!packet.empty()){
     if(packet=="2"){std::string ignored;postPacket("3",ignored);}
     else if(packet.rfind("40",0)==0){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"connected",packet.substr(2)});}
-    else if(packet.rfind("41",0)==0){connected_=false;std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"disconnected",{}});}
-    else if(packet.rfind("44",0)==0){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"connect_error",packet.substr(2)});}
+    else if(packet.rfind("41",0)==0){connected_=false;running_=false;std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"disconnected",{}});break;}
+    else if(packet.rfind("44",0)==0){connected_=false;running_=false;std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"connect_error",packet.substr(2)});break;}
     else if(packet.rfind("42",0)==0){
      const std::string json=packet.substr(2);std::size_t pos=0;
      if(!json.empty()&&json[0]=='['){++pos;std::string name=packetString(json,pos);
