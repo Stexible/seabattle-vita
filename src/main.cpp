@@ -618,7 +618,8 @@ void move(App&a,int dx,int dy){if(a.battle&&a.match){int n=a.match->size();a.col
 void setMoveDirection(App&a,int dx,int dy,bool immediate){if(dx==a.moveDx&&dy==a.moveDy)return;a.moveDx=dx;a.moveDy=dy;a.moveRepeating=false;if(dx||dy){if(immediate)move(a,dx,dy);a.nextMove=SDL_GetTicks()+230;}}
 void updateMovement(App&a){if((!a.moveDx&&!a.moveDy)||SDL_GetTicks()<a.nextMove)return;move(a,a.moveDx,a.moveDy);a.moveRepeating=true;a.nextMove=SDL_GetTicks()+92;}
 void playerFire(App&a){
- if(!a.match||a.match->over()||!a.match->playerTurn())return;
+ if(!a.match||a.match->over())return;
+ if(!a.match->playerTurn()){a.notice="СЕЙЧАС ХОД СОПЕРНИКА — ДОЖДИТЕСЬ СВОЕГО ХОДА";a.battleLog="Ожидание хода соперника";return;}
  if(a.networkGame){
   if(a.networkActionPending)return;
   if(!a.socket||!a.socket->connected()){a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ПОТЕРЯНО";return;}
@@ -699,7 +700,8 @@ if(!a.placing&&b==SDL_CONTROLLER_BUTTON_Y){
  if(a.networkGame){std::string error;if(a.networkActionPending){a.notice="ОЖИДАНИЕ ОТВЕТА СЕРВЕРА";}else if(a.match->networkUseRadar()){if(!a.socket->emit("player_radar","{}",error))a.notice="ОШИБКА РАДАРА: "+error;else{a.networkActionPending=true;a.notice="РАДАР ЗАПРОШЕН";}}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";}
  else{const auto scan=a.match->usePlayerRadar();if(scan.valid){a.radarCells=scan.cells;a.radarExpires=SDL_GetTicks()+8000;a.notice="РАДАР АКТИВЕН / 8 СЕКУНД";}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";}return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_X){
- if(a.activeAirstrike==0){
+ if(!a.match->playerTurn()){a.notice="АВИАУДАР ДОСТУПЕН ТОЛЬКО В ВАШ ХОД";return;}
+  if(a.activeAirstrike==0){
   if(a.match->playerAirstrikeUnlocked(1)&&!a.match->playerAirstrikeUsed(1))a.activeAirstrike=1;
   else if(a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;
   if(a.activeAirstrike){a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,2);a.battleLog="Выберите центр авиаудара";}
