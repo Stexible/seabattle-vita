@@ -130,6 +130,42 @@ int main() {
     assert(!mineTest.playerMine(mineSpot) && mineTest.playerCrater(mineSpot));
     assert(mineTest.playerMineBonusTurns() == 3 && mineTest.playerTurn());
 
+    naval::Cell bonusMiss{-1, -1};
+    for (int r = 0; r < 15 && bonusMiss.row < 0; ++r)
+        for (int c = 0; c < 15 && bonusMiss.row < 0; ++c)
+            if (mineTest.enemyBoard().cells[r][c] == 0 && !mineTest.enemyFog({r,c}) &&
+                !mineTest.playerBoard().fired.count(r * 15 + c)) bonusMiss = {r,c};
+    assert(bonusMiss.row >= 0);
+    const auto bonusShot = mineTest.playerShoot(bonusMiss);
+    assert(bonusShot.valid && !bonusShot.hit);
+    assert(mineTest.playerTurn() && mineTest.playerMineBonusTurns() == 2);
+
+    naval::Match aiMineTest(15);
+    const naval::Ship* aiMineTarget = nullptr;
+    for (const auto& ship : aiMineTest.playerBoard().ships) {
+        if (ship.size != 3) continue;
+        bool clearOfFog = true;
+        for (const auto cell : ship.cells) clearOfFog = clearOfFog && !aiMineTest.playerFog(cell);
+        if (clearOfFog) { aiMineTarget = &ship; break; }
+    }
+    assert(aiMineTarget != nullptr);
+    naval::Cell passTurn{-1, -1};
+    for (int r = 0; r < 15 && passTurn.row < 0; ++r)
+        for (int c = 0; c < 15 && passTurn.row < 0; ++c)
+            if (aiMineTest.enemyBoard().cells[r][c] == 0 && !aiMineTest.enemyFog({r,c}))
+                passTurn = {r,c};
+    assert(passTurn.row >= 0);
+    assert(aiMineTest.playerShoot(passTurn).valid && !aiMineTest.playerTurn());
+    for (const auto cell : aiMineTarget->cells) {
+        const auto hit = aiMineTest.aiShoot(cell);
+        assert(hit.valid && hit.hit);
+    }
+    bool aiMinePlaced = false;
+    for (int r = 0; r < 15; ++r)
+        for (int c = 0; c < 15; ++c)
+            aiMinePlaced = aiMinePlaced || aiMineTest.enemyMine({r,c});
+    assert(aiMinePlaced);
+
     naval::Match match(10);
     const auto& enemy = match.enemyBoard();
     int shots = 0;
