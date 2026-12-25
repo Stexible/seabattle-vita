@@ -174,7 +174,10 @@ void drawRoomCode(SDL_Renderer*r,const App&a){
  std::string shown=a.roomCodeInput;while(shown.size()<6)shown+="_";
  text(r,190,180,shown,28,TEXT,true);
  for(int i=0;i<16;++i){int x=175+(i%8)*78,y=250+(i/8)*68;std::string key(1,i<10?static_cast<char>('0'+i):static_cast<char>('A'+i-10));bool sel=i==a.roomKey;roundRect(r,x,y,62,48,6,sel?SDL_Color{8,88,116,255}:SDL_Color{6,29,49,255});outline(r,x,y,62,48,sel?CYAN:SDL_Color{24,75,99,255});text(r,x+20,y+11,key,18,TEXT,true);}
- if(!a.notice.empty())text(r,160,410,a.notice,11,{255,150,115,255},true);
+ roundRect(r,175,380,120,34,6,{7,48,67,255});outline(r,175,380,120,34,{24,110,140,255});text(r,200,388,"DEL",13,TEXT,true);
+ roundRect(r,310,380,150,34,6,{7,48,67,255});outline(r,310,380,150,34,{24,110,140,255});text(r,330,388,"ОЧИСТИТЬ",12,TEXT,true);
+ roundRect(r,620,380,180,34,6,{8,65,88,255});outline(r,620,380,180,34,CYAN);text(r,645,388,"ПОДКЛЮЧИТЬ",12,TEXT,true);
+ if(!a.notice.empty())text(r,475,390,a.notice,9,{255,150,115,255},true);
  footer(r,"СТРЕЛКИ — ВЫБОР   × — ДОБАВИТЬ   △ — УДАЛИТЬ","□ — ПОДКЛЮЧИТЬ   ○ — НАЗАД");
 }
 void drawNetworkLobby(SDL_Renderer*r,const App&a){
@@ -693,6 +696,9 @@ void touch(App&a,const SDL_TouchFingerEvent&t){
  if(!a.battle){
   if(a.menuPage==6){
    if(x>=175&&x<799&&y>=250&&y<366){int col=std::clamp((x-175)/78,0,7),row=std::clamp((y-250)/68,0,1);a.roomKey=row*8+col;a.roomCodeInput.push_back(a.roomKey<10?static_cast<char>('0'+a.roomKey):static_cast<char>('A'+a.roomKey-10));if(a.roomCodeInput.size()>6)a.roomCodeInput.resize(6);return;}
+   if(y>=380&&y<=420&&x>=175&&x<295){if(!a.roomCodeInput.empty())a.roomCodeInput.pop_back();return;}
+   if(y>=380&&y<=420&&x>=310&&x<460){a.roomCodeInput.clear();return;}
+   if(y>=380&&y<=420&&x>=620&&x<800)x=700,y=480;
    if(x>=520&&y>470){
     if(a.roomCodeInput.size()!=6){a.notice="КОД ДОЛЖЕН СОДЕРЖАТЬ 6 СИМВОЛОВ";return;}
     a.socket=std::make_unique<naval_net::SocketIoClient>();std::string error;
