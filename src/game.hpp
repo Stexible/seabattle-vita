@@ -113,12 +113,16 @@ public:
     bool enemyMine(Cell cell) const { return enemy_.mines.count(key(cell)) != 0; }
     bool playerCrater(Cell cell) const { return player_.craters.count(key(cell)) != 0; }
     bool enemyCrater(Cell cell) const { return enemy_.craters.count(key(cell)) != 0; }
-    bool placePlayerMine(Cell cell) {
+    bool canPlacePlayerMine(Cell cell) const {
         if (!extended_ || playerMinesAvailable_ <= 0 || !inBounds(cell)) return false;
         const int k = key(cell);
-        if (player_.cells[cell.row][cell.col] != 0 || player_.mines.count(k) ||
-            enemy_.fired.count(k)) return false;
-        player_.mines.insert(k);
+        return player_.cells[cell.row][cell.col] == 0 &&
+               player_.mines.count(k) == 0 && enemy_.fired.count(k) == 0;
+    }
+
+    bool placePlayerMine(Cell cell) {
+        if (!canPlacePlayerMine(cell)) return false;
+        player_.mines.insert(key(cell));
         --playerMinesAvailable_;
         return true;
     }
