@@ -750,7 +750,7 @@ void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){
     a.gameOverSplashStarted=false;a.gameOverSplashUntil=0;a.networkMode=mode;a.networkGame=true;a.networkHost=true;
     a.socket=std::make_unique<naval_net::SocketIoClient>();std::string error;
     if(!a.socket->connect(a.sessionCookie,error)){a.socket.reset();a.networkGame=false;a.menuPage=5;a.menu=1;a.notice="СОЕДИНЕНИЕ: "+error;return;}
-    const std::string payload=mode==0?"{\\"mode\\":\\"classic\\"}":"{\\"mode\\":\\"extended\\"}";
+    const std::string payload=mode==0?"{\"mode\":\"classic\"}":"{\"mode\":\"extended\"}";
     if(!a.socket->emit("create_room",payload,error)){a.socket->disconnect();a.socket.reset();a.networkGame=false;a.menuPage=5;a.menu=1;a.notice="НЕ УДАЛОСЬ СОЗДАТЬ КОМНАТУ: "+error;return;}
     a.menuPage=7;a.menu=0;a.networkStatus="СОЗДАЁМ НОВУЮ КОМНАТУ...";a.notice.clear();
    }else startMatch(a,a.boardSize);
