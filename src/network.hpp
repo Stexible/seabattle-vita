@@ -2,9 +2,11 @@
 
 #include <string>
 #include <atomic>
+#include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace naval_net {
@@ -42,12 +44,19 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> connected_{false};
     std::thread pollThread_;
+    std::thread sendThread_;
+    std::mutex sendMutex_;
+    std::condition_variable sendCv_;
+    std::deque<std::pair<std::string, std::string>> sendQueue_;
+    std::mutex postMutex_;
+    std::atomic<bool> sendRunning_{false};
     std::mutex eventsMutex_;
     std::deque<SocketEvent> events_;
     std::string sid_;
     std::string cookie_;
     std::atomic<unsigned int> requestCounter_{0};
     bool postPacket(const std::string& packet, std::string& error);
+    void sendLoop();
     void pollLoop();
 };
 } // namespace naval_net
