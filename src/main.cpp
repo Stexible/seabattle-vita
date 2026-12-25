@@ -231,6 +231,7 @@ bool radarInfo(const App&a,naval::Cell cell,bool&ship);
 struct FieldView { float x, y, cell; };
 float mix(float a,float b,float t){return a+(b-a)*t;}
 FieldView fieldView(const App&a,bool own){
+ const int n=a.boardSize;
  const float baseCell=a.boardSize==15?22.0f:29.0f;
  const float amount=std::abs(a.zoomBlend);
  const bool focused=own?a.zoomBlend<0:a.zoomBlend>0;
