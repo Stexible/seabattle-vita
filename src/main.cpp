@@ -644,8 +644,8 @@ void playerFire(App&a){
  if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+1000;
 }
 void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;const bool wasNetwork=a.networkGame;if(a.socket){std::string error;a.socket->emit("player_surrender","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.networkWaiting=false;a.networkActionPending=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);a.menuPage=wasNetwork?5:0;a.menu=wasNetwork?1:0;}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==6){
- if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.roomKey=(a.roomKey+12)%16;
- if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.roomKey=(a.roomKey+4)%16;
+ if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.roomKey=(a.roomKey+8)%16;
+ if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.roomKey=(a.roomKey+8)%16;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)a.roomKey=(a.roomKey+15)%16;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)a.roomKey=(a.roomKey+1)%16;
  if(b==SDL_CONTROLLER_BUTTON_A&&a.roomCodeInput.size()<6)a.roomCodeInput.push_back(a.roomKey<10?static_cast<char>('0'+a.roomKey):static_cast<char>('A'+a.roomKey-10));
