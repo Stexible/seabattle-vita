@@ -106,7 +106,7 @@ SDL_Color cellFill(int value,bool own){
     return {8,38,61,255};
 }
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,
-              bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false){
+              bool fog,bool mine,bool crater,bool radar,bool radarShip){
     const bool damaged=value==2&&!fog;
     const bool sunk=value==4&&!fog;
     SDL_Color fill=cellFill(value,own);
