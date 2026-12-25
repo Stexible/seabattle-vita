@@ -316,7 +316,7 @@ void SocketIoClient::pollLoop(){
   if(response.status!=200){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"transport_error","HTTP "+std::to_string(response.status)});break;}
   std::size_t start=0;
   while(start<=response.body.size()){
-   const auto sep=response.body.find('\\x1e',start);
+   const auto sep=response.body.find(static_cast<char>(30),start);
    const std::string packet=response.body.substr(start,sep==std::string::npos?std::string::npos:sep-start);
    if(!packet.empty()){
     if(packet=="2"){std::string ignored;postPacket("3",ignored);}
