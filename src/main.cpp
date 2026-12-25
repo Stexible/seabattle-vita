@@ -98,7 +98,7 @@ void drawPlacement(SDL_Renderer*r,const App&a){
  if(a.networkWaiting&&a.networkReadySent){
   roundRect(r,190,205,580,116,10,{3,20,37,248});outline(r,190,205,580,116,{0,180,214,255});
   text(r,225,224,"РАССТАНОВКА ОТПРАВЛЕНА",19,CYAN,true);
-  text(r,225,258,"HTTP 200: сервер принял сетевой запрос",13,TEXT,true);
+  text(r,225,258,"HTTP 200: запрос принят транспортом",13,TEXT,true);
   text(r,225,282,"ОЖИДАНИЕ СОБЫТИЯ battle_start...",13,{255,196,100,255},true);
   text(r,225,306,"КОД КОМНАТЫ: "+(a.roomCode.empty()?std::string("—"):a.roomCode),11,MUTED,true);
   footer(r,"СОЕДИНЕНИЕ АКТИВНО — ОЖИДАНИЕ СЕРВЕРА","○ — ПОКИНУТЬ КОМНАТУ");
