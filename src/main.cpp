@@ -424,16 +424,16 @@ void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool select
     SDL_Color fill=cellFill(value,own);
     if(fog&&!own)fill={54,62,101,255};
     if(value==1&&!own&&!reveal&&!fog)fill={8,38,61,255};
-    roundRect(r,x+1,y+1,cell-2,cell-2,cell>=24?4:2,fill);
+    // Vita's GXM renderer has a limited command buffer. Rounded cells used\n    // four scanline circles each; a 15x15 zoom could enqueue thousands of\n    // tiny draw calls per frame. Flat cell fills keep the same palette while\n    // sharply reducing GPU command pressure.\n    rect(r,x+1,y+1,cell-2,cell-2,fill);
     if(damaged){
         // Warm inner glow gives the same orange, burning read as the web board.
         if(cell>=18){
-            roundRect(r,x+3,y+3,cell-6,cell-6,cell>=24?3:2,{158,76,18,255});
-            roundRect(r,x+5,y+5,cell-10,cell-10,2,{183,91,20,255});
+            rect(r,x+3,y+3,cell-6,cell-6,{158,76,18,255});
+            rect(r,x+5,y+5,cell-10,cell-10,{183,91,20,255});
         }
         outline(r,x+1,y+1,cell-2,cell-2,{255,140,0,255});
     }else if(sunk){
-        if(cell>=18)roundRect(r,x+3,y+3,cell-6,cell-6,2,{151,17,35,255});
+        if(cell>=18)rect(r,x+3,y+3,cell-6,cell-6,{151,17,35,255});
         outline(r,x+1,y+1,cell-2,cell-2,{204,17,34,255});
     }else{
         outline(r,x+1,y+1,cell-2,cell-2,
@@ -507,11 +507,11 @@ FieldView fieldView(const App&a,bool own){
  const float baseCell=a.boardSize==15?22.0f:29.0f;
  const float amount=std::abs(a.zoomBlend);
  const bool focused=own?a.zoomBlend<0:a.zoomBlend>0;
- const float targetCell=focused?static_cast<float>(H)/n:(a.boardSize==15?8.0f:10.0f);
+ const float targetCell=focused?420.0f/n:(a.boardSize==15?8.0f:10.0f);
  const float baseX=own?105.0f:569.0f;
  const float targetX=focused?(W-n*targetCell)/2.0f:(own?300.0f:560.0f);
- const float targetY=focused?0.0f:250.0f;
- return {mix(baseX,targetX,amount),mix(130.0f,targetY,amount),mix(baseCell,targetCell,amount)};
+ const float targetY=focused?75.0f:250.0f;
+ return {mix(baseX,targetX,amount),mix(150.0f,targetY,amount),mix(baseCell,targetCell,amount)};
 }
 void updateZoomAnimation(App&a){
  const float t=std::clamp((SDL_GetTicks()-a.zoomStarted)/75.0f,0.0f,1.0f);
