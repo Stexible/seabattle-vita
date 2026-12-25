@@ -23,7 +23,7 @@ struct App {
     int moveDx=0, moveDy=0;
     bool moveRepeating=false, analogActive=false;
     int fxRow=-1, fxCol=-1; bool fxOnEnemy=false, fxHit=false, fxSunk=false; Uint32 fxStarted=0;
-    int activeAirstrike=0; std::vector<naval::RadarCell> radarCells; Uint32 radarExpires=0;
+    int activeAirstrike=0; bool placingMineMode=false; std::vector<naval::RadarCell> radarCells; Uint32 radarExpires=0;
     std::unique_ptr<naval::Match> match;
     std::string notice;
 };
@@ -136,7 +136,7 @@ void board(SDL_Renderer*r,const App&a){
   SDL_Color glow=a.fxSunk?SDL_Color{255,194,88,230}:(a.fxHit?SDL_Color{255,104,72,220}:SDL_Color{70,205,235,210});
   for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}}
  }
- footer(r,m.over()?"X  RESTART     CIRCLE  MENU":(a.zoomBlend<-.5f&&m.playerMinesAvailable()>0?"X  PLACE MINE":"X FIRE  /  CROSS STRIKE  /  TRIANGLE RADAR"),"L  MY FIELD ZOOM   /   R  ENEMY FIELD ZOOM");
+ footer(r,m.over()?"X  RESTART     CIRCLE  MENU":(a.placingMineMode?"X  FIRE  /  CROSS  PLACE MINE":"X  FIRE  /  SQUARE  AIRSTRIKE  /  TRIANGLE  RADAR  /  CIRCLE  MINES"),"L  MY FIELD ZOOM   /   R  ENEMY FIELD ZOOM");
 }
 bool radarInfo(const App&a,naval::Cell cell,bool&ship){
  if(SDL_GetTicks()>=a.radarExpires)return false;
@@ -164,8 +164,8 @@ void playerFire(App&a){
 }
 void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.menu=(a.menu+3)%4;if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.menu=(a.menu+1)%4;if(b==SDL_CONTROLLER_BUTTON_A){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else a.notice=a.menu==2?"ONLINE PLAY WILL USE THE EXISTING SEABATTLE SERVER":"LEADERBOARD REQUIRES ACCOUNT CONNECTION";}if(b==SDL_CONTROLLER_BUTTON_B)a.running=false;return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){setZoom(a,a.zoomField==1?0:1);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){setZoom(a,a.zoomField==2?0:2);return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_Y){const auto scan=a.match->usePlayerRadar();if(scan.valid){a.radarCells=scan.cells;a.radarExpires=SDL_GetTicks()+8000;a.notice="RADAR ACTIVE / 8 SECONDS";}else a.notice="RADAR LOCKED OR ALREADY USED";return;}
-if(!a.placing&&b==SDL_CONTROLLER_BUTTON_A){if(a.activeAirstrike==0){if(a.match->playerAirstrikeUnlocked(1)&&!a.match->playerAirstrikeUsed(1))a.activeAirstrike=1;else if(a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;}else if(a.activeAirstrike==1&&a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;else a.activeAirstrike=0;a.notice=a.activeAirstrike?"AIRSTRIKE "+std::to_string(a.activeAirstrike)+" / SELECT CENTER":"AIRSTRIKE CANCELLED";return;}
-if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_Y)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss);a.notice="INVALID SHIP POSITION";}}if(b==SDL_CONTROLLER_BUTTON_X){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_X){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);else a.notice="INVALID MINE POSITION";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.match.reset();}}
+if(!a.placing&&b==SDL_CONTROLLER_BUTTON_X){if(a.activeAirstrike==0){if(a.match->playerAirstrikeUnlocked(1)&&!a.match->playerAirstrikeUsed(1))a.activeAirstrike=1;else if(a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;}else if(a.activeAirstrike==1&&a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;else a.activeAirstrike=0;a.notice=a.activeAirstrike?"AIRSTRIKE "+std::to_string(a.activeAirstrike)+" / SELECT CENTER":"AIRSTRIKE CANCELLED";return;}
+if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_Y)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss);a.notice="INVALID SHIP POSITION";}}if(b==SDL_CONTROLLER_BUTTON_X){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.placingMineMode&&a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine);if(a.match->playerMinesAvailable()==0)a.placingMineMode=false;}else a.notice="INVALID MINE POSITION";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){if(a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){a.placingMineMode=true;setZoom(a,1);a.notice="SELECT A CELL ON YOUR FIELD TO PLACE A MINE";}else{a.battle=false;a.match.reset();}}}
 void touch(App&a,const SDL_TouchFingerEvent&t){
  int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
  if(!a.battle){
@@ -189,8 +189,8 @@ void touch(App&a,const SDL_TouchFingerEvent&t){
   if(x<ox||x>=ox+extent||y<oy||y>=oy+extent)continue;
   a.col=std::clamp((x-ox)/cell,0,a.boardSize-1);a.row=std::clamp((y-oy)/cell,0,a.boardSize-1);
   if(own){
-   if(a.match->playerMinesAvailable()>0){
-    if(a.match->placePlayerMine({a.row,a.col}))naval_audio::play(naval_audio::Sound::Mine);
+   if(a.placingMineMode&&a.match->playerMinesAvailable()>0){
+    if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine);if(a.match->playerMinesAvailable()==0)a.placingMineMode=false;}
     else a.notice="INVALID MINE POSITION";
    }
   }else playerFire(a);
