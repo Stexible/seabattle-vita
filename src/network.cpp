@@ -12,6 +12,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -211,6 +215,129 @@ bool request(const std::string& method,
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
     return result == CURLE_OK;
+}
+
+
+namespace {
+struct PollResponse { long status=0; std::string body; };
+size_t writePollBody(char* data,size_t size,size_t count,void* userdata){
+ const size_t bytes=size*count; auto*out=static_cast<std::string*>(userdata);
+ if(!out||bytes>kMaxResponseSize-out->size())return 0;out->append(data,bytes);return bytes;
+}
+bool pollHttp(const std::string&method,const std::string&url,const std::string&body,
+ const std::string&cookie,PollResponse&response,std::string&error,long timeout){
+ CURL*curl=curl_easy_init();if(!curl){error="Не удалось создать Socket.IO запрос";return false;}
+ struct curl_slist*headers=nullptr;
+ headers=curl_slist_append(headers,"Accept: */*");
+ if(method=="POST")headers=curl_slist_append(headers,"Content-Type: text/plain;charset=UTF-8");
+ const std::string cookieHeader=cookie.empty()?std::string{}:"connect.sid="+cookie;
+ curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
+ curl_easy_setopt(curl,CURLOPT_HTTPHEADER,headers);
+ curl_easy_setopt(curl,CURLOPT_USERAGENT,"NavalStrikeVita/1.0");
+ curl_easy_setopt(curl,CURLOPT_WRITEFUNCTION,writePollBody);
+ curl_easy_setopt(curl,CURLOPT_WRITEDATA,&response.body);
+ curl_easy_setopt(curl,CURLOPT_CAINFO,kCaBundle);
+ curl_easy_setopt(curl,CURLOPT_SSL_VERIFYPEER,1L);
+ curl_easy_setopt(curl,CURLOPT_SSL_VERIFYHOST,2L);
+ curl_easy_setopt(curl,CURLOPT_CONNECTTIMEOUT,10L);
+ curl_easy_setopt(curl,CURLOPT_TIMEOUT,timeout);
+ curl_easy_setopt(curl,CURLOPT_NOSIGNAL,1L);
+ curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
+ if(!cookieHeader.empty())curl_easy_setopt(curl,CURLOPT_COOKIE,cookieHeader.c_str());
+ if(method=="POST"){
+  curl_easy_setopt(curl,CURLOPT_POST,1L);
+  curl_easy_setopt(curl,CURLOPT_POSTFIELDS,body.data());
+  curl_easy_setopt(curl,CURLOPT_POSTFIELDSIZE,static_cast<long>(body.size()));
+ }
+ const CURLcode result=curl_easy_perform(curl);
+ if(result==CURLE_OK)curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&response.status);
+ else error=curl_easy_strerror(result);
+ curl_slist_free_all(headers);curl_easy_cleanup(curl);
+ return result==CURLE_OK;
+}
+std::string packetString(const std::string&packet,std::size_t&pos){
+ if(pos>=packet.size()||packet[pos]!='"')return {};
+ ++pos;std::string out;bool escaped=false;
+ for(;pos<packet.size();++pos){char c=packet[pos];if(escaped){out.push_back(c);escaped=false;continue;}if(c=='\\'){escaped=true;continue;}if(c=='"'){++pos;return out;}out.push_back(c);}
+ return {};
+}
+}
+SocketIoClient::~SocketIoClient(){disconnect();}
+bool SocketIoClient::connect(const std::string&sessionCookie,std::string&error){
+ disconnect();
+ if(!initialize(error))return false;
+ cookie_=sessionCookie;
+ const std::string url=std::string(kApiBase)+"/socket.io/?EIO=4&transport=polling&t=vita"+std::to_string(++requestCounter_);
+ PollResponse response;
+ if(!pollHttp("GET",url,"",cookie_,response,error,15))return false;
+ if(response.status!=200||response.body.empty()||response.body[0]!='0'){
+  error="Socket.IO handshake отклонён: HTTP "+std::to_string(response.status);return false;
+ }
+ const std::string key="\"sid\":\"";auto p=response.body.find(key);
+ if(p==std::string::npos){error="В ответе Socket.IO нет sid";return false;}
+ p+=key.size();auto e=response.body.find('"',p);
+ if(e==std::string::npos){error="Некорректный sid Socket.IO";return false;}
+ sid_=response.body.substr(p,e-p);
+ if(!postPacket("40",error)){sid_.clear();return false;}
+ running_=true;connected_=true;
+ pollThread_=std::thread(&SocketIoClient::pollLoop,this);
+ return true;
+}
+bool SocketIoClient::postPacket(const std::string&packet,std::string&error){
+ if(sid_.empty()){error="Socket.IO не подключён";return false;}
+ const std::string url=std::string(kApiBase)+"/socket.io/?EIO=4&transport=polling&sid="+sid_+"&t=vita"+std::to_string(++requestCounter_);
+ PollResponse response;
+ if(!pollHttp("POST",url,packet,cookie_,response,error,12))return false;
+ if(response.status!=200){error="Socket.IO POST: HTTP "+std::to_string(response.status);return false;}
+ return true;
+}
+bool SocketIoClient::emit(const std::string&event,const std::string&jsonPayload,std::string&error){
+ if(!connected_){error="Нет подключения к игровому серверу";return false;}
+ return postPacket("42[\""+event+"\","+jsonPayload+"]",error);
+}
+std::vector<SocketEvent> SocketIoClient::takeEvents(){
+ std::lock_guard<std::mutex>lock(eventsMutex_);std::vector<SocketEvent>out;
+ while(!events_.empty()){out.push_back(std::move(events_.front()));events_.pop_front();}
+ return out;
+}
+void SocketIoClient::pollLoop(){
+ while(running_){
+  const std::string url=std::string(kApiBase)+"/socket.io/?EIO=4&transport=polling&sid="+sid_+"&t=vita"+std::to_string(++requestCounter_);
+  PollResponse response;std::string error;
+  if(!pollHttp("GET",url,"",cookie_,response,error,28)){
+   if(running_){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"transport_error",error});}
+   break;
+  }
+  if(response.status!=200){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"transport_error","HTTP "+std::to_string(response.status)});break;}
+  std::size_t start=0;
+  while(start<=response.body.size()){
+   const auto sep=response.body.find('\\x1e',start);
+   const std::string packet=response.body.substr(start,sep==std::string::npos?std::string::npos:sep-start);
+   if(!packet.empty()){
+    if(packet=="2"){std::string ignored;postPacket("3",ignored);}
+    else if(packet.rfind("40",0)==0){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"connected",packet.substr(2)});}
+    else if(packet.rfind("41",0)==0){connected_=false;std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"disconnected",{}});}
+    else if(packet.rfind("44",0)==0){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"connect_error",packet.substr(2)});}
+    else if(packet.rfind("42",0)==0){
+     const std::string json=packet.substr(2);std::size_t pos=0;
+     if(!json.empty()&&json[0]=='['){++pos;std::string name=packetString(json,pos);
+      while(pos<json.size()&&(json[pos]==' '||json[pos]==','))++pos;
+      if(!name.empty()){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({name,json.substr(pos,json.size()-pos-(json.back()==']'?1:0))});}
+     }
+    }
+   }
+   if(sep==std::string::npos)break;start=sep+1;
+  }
+ }
+ connected_=false;running_=false;
+}
+void SocketIoClient::disconnect(){
+ running_=false;connected_=false;
+ if(pollThread_.joinable())pollThread_.join();
+ if(!sid_.empty()){
+  std::string ignored;postPacket("41",ignored);
+ }
+ sid_.clear();cookie_.clear();
 }
 
 } // namespace naval_net
