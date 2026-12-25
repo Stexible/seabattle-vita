@@ -101,6 +101,7 @@ public:
     int playerMineBonusTurns() const { return playerMineBonusTurns_; }
     int aiMineBonusTurns() const { return aiMineBonusTurns_; }
     bool playerRadarUnlocked() const { return playerRadarUnlocked_; }
+    bool playerHasShot(Cell cell) const { return player_.fired.count(key(cell)) != 0; }
     bool playerRadarUsed() const { return playerRadarUsed_; }
     bool playerAirstrikeUnlocked(int which) const {
         return which == 1 ? playerAirstrike1Unlocked_ : which == 2 ? playerAirstrike2Unlocked_ : false;
