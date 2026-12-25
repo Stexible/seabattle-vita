@@ -61,6 +61,8 @@ struct AirstrikeCellResult {
     bool mineDestroyed = false;
     bool fogCleared = false;
     int shipSize = 0;
+    std::string sunkId;
+    std::vector<Cell> sunkCells;
 };
 
 struct AirstrikeResult {
@@ -235,7 +237,7 @@ public:
         return result;
     }
     void networkApplyPlayerShot(Cell cell,bool hit,bool sunk,
-                                const std::vector<Cell>& sunkCells,
+                                const std::string& sunkId,const std::vector<Cell>& sunkCells,
                                 bool fogAbsorbed,bool mineTriggered) {
         if (!inBounds(cell)) return;
         const int k=key(cell);
@@ -249,18 +251,11 @@ public:
         } else if (hit) {
             enemy_.cells[cell.row][cell.col]=2;
             if (sunk) {
-                for (Ship& ship : enemy_.ships) {
-                    if (ship.sunk) continue;
-                    if (ship.id.empty()) continue;
-                    if (ship.id == "") continue;
-                }
-                // Server sends the complete sunk ship geometry only when it is destroyed.
-                for (Ship& ship : enemy_.ships) {
-                    if (ship.cells.empty() && ship.size==static_cast<int>(sunkCells.size())) {
-                        ship.cells=sunkCells; ship.sunk=true;
-                        for (const Cell p : sunkCells) if (inBounds(p)) enemy_.cells[p.row][p.col]=4;
-                        awardPlayerShip(ship.size); break;
-                    }
+                // Server sends the exact ship id and geometry when it is sunk.
+                for (Ship& ship : enemy_.ships) if (ship.id==sunkId) {
+                    ship.cells=sunkCells; ship.sunk=true;
+                    for (const Cell p : sunkCells) if (inBounds(p)) enemy_.cells[p.row][p.col]=4;
+                    awardPlayerShip(ship.size); break;
                 }
             }
             playerTurn_=true;
@@ -293,10 +288,10 @@ public:
             if(item.hit){anyHit=true;enemy_.cells[cell.row][cell.col]=2;}
             else enemy_.cells[cell.row][cell.col]=3;
             if(item.sunk){
-                for(Ship& ship:enemy_.ships)if(ship.size==item.shipSize&&!ship.sunk&&ship.cells.empty()){
-                    ship.sunk=true;ship.cells.push_back(cell);
+                for(Ship& ship:enemy_.ships)if(ship.id==item.sunkId){
+                    ship.sunk=true;ship.cells=item.sunkCells;
                     for(const Cell p:ship.cells)if(inBounds(p))enemy_.cells[p.row][p.col]=4;
-                    break;
+                    awardPlayerShip(ship.size);break;
                 }
             }
         }
