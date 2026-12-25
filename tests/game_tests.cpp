@@ -166,6 +166,80 @@ int main() {
             aiMinePlaced = aiMinePlaced || aiMineTest.enemyMine({r,c});
     assert(aiMinePlaced);
 
+    naval::Match abilityTest(15);
+    const naval::Ship* radarShip = nullptr;
+    for (const auto& ship : abilityTest.enemyBoard().ships) {
+        if (ship.size != 5) continue;
+        bool clearOfFog = true;
+        for (const auto cell : ship.cells) clearOfFog = clearOfFog && !abilityTest.enemyFog(cell);
+        if (clearOfFog) { radarShip = &ship; break; }
+    }
+    assert(radarShip != nullptr);
+    for (const auto cell : radarShip->cells) {
+        const auto hit = abilityTest.playerShoot(cell);
+        assert(hit.valid && hit.hit);
+    }
+    assert(abilityTest.playerRadarUnlocked());
+    const auto radar = abilityTest.usePlayerRadar();
+    assert(radar.valid && radar.cells.size() == 5);
+    for (const auto& scan : radar.cells) {
+        assert(!abilityTest.playerHasShot(scan.cell));
+        assert(scan.ship == (abilityTest.enemyBoard().cells[scan.cell.row][scan.cell.col] == 1));
+    }
+    assert(!abilityTest.usePlayerRadar().valid);
+    assert(abilityTest.playerTurn());
+
+    int sunkFourShips = 0;
+    for (const auto& ship : abilityTest.enemyBoard().ships) {
+        if (ship.size != 4 || sunkFourShips == 2) continue;
+        bool clearOfFog = true;
+        for (const auto cell : ship.cells) clearOfFog = clearOfFog && !abilityTest.enemyFog(cell);
+        if (!clearOfFog) continue;
+        for (const auto cell : ship.cells) {
+            const auto hit = abilityTest.playerShoot(cell);
+            assert(hit.valid && hit.hit);
+        }
+        ++sunkFourShips;
+    }
+    assert(sunkFourShips == 2);
+    assert(abilityTest.playerAirstrikeUnlocked(1));
+    assert(abilityTest.playerAirstrikeUnlocked(2));
+
+    naval::Cell hitAreaCenter{-1, -1};
+    for (int r = 1; r < 14 && hitAreaCenter.row < 0; ++r) {
+        for (int c = 1; c < 14 && hitAreaCenter.row < 0; ++c) {
+            bool available = true, hasShip = false;
+            for (int dr = -1; dr <= 1; ++dr) for (int dc = -1; dc <= 1; ++dc) {
+                naval::Cell cell{r + dr, c + dc};
+                available = available && !abilityTest.playerHasShot(cell);
+                hasShip = hasShip || abilityTest.enemyBoard().cells[cell.row][cell.col] == 1;
+            }
+            if (available && hasShip) hitAreaCenter = {r,c};
+        }
+    }
+    assert(hitAreaCenter.row >= 0);
+    const auto strikeHit = abilityTest.playerAirstrike(hitAreaCenter, 1);
+    assert(strikeHit.valid && strikeHit.anyHit && strikeHit.cells.size() == 9);
+    assert(abilityTest.playerTurn() && abilityTest.playerAirstrikeUsed(1));
+
+    naval::Cell waterAreaCenter{-1, -1};
+    for (int r = 1; r < 14 && waterAreaCenter.row < 0; ++r) {
+        for (int c = 1; c < 14 && waterAreaCenter.row < 0; ++c) {
+            bool availableWater = true;
+            for (int dr = -1; dr <= 1; ++dr) for (int dc = -1; dc <= 1; ++dc) {
+                naval::Cell cell{r + dr, c + dc};
+                availableWater = availableWater && !abilityTest.playerHasShot(cell) &&
+                    abilityTest.enemyBoard().cells[cell.row][cell.col] == 0 &&
+                    !abilityTest.enemyMine(cell);
+            }
+            if (availableWater) waterAreaCenter = {r,c};
+        }
+    }
+    assert(waterAreaCenter.row >= 0);
+    const auto strikeMiss = abilityTest.playerAirstrike(waterAreaCenter, 2);
+    assert(strikeMiss.valid && !strikeMiss.anyHit && strikeMiss.cells.size() == 9);
+    assert(!abilityTest.playerTurn() && abilityTest.playerAirstrikeUsed(2));
+
     naval::Match match(10);
     const auto& enemy = match.enemyBoard();
     int shots = 0;
