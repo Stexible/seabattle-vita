@@ -26,6 +26,7 @@ struct App {
     int menuPage=0, volume=85, difficulty=1;
     std::string accountName, authUsername, authPassword;
     int authMode=0, authFocus=0, authKey=0;
+    bool authCaps=true;
     bool authenticated=false;
     int language=0;
     std::string offlineNickname="Игрок";
@@ -111,7 +112,7 @@ void drawAuth(SDL_Renderer*r,const App&a){
  roundRect(r,595,355,295,42,7,{8,65,88,255}); outline(r,595,355,295,42,CYAN);
  text(r,625,367,a.authMode==0?"□  ВОЙТИ":"□  СОЗДАТЬ АККАУНТ",14,TEXT,true);
  if(!a.notice.empty())text(r,595,414,a.notice,10,{255,150,115,255},true);
- footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ","L/R — РЕЖИМ   □ — ОТПРАВИТЬ   ○ — НАЗАД");
+ footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ","SELECT — РЕГИСТР   L/R — РЕЖИМ   □ — ОТПРАВИТЬ");
 }
 void menu(SDL_Renderer*r,const App&a){
  if(a.menuPage==4){drawAuth(r,a);return;}
@@ -218,7 +219,7 @@ void authKeyPress(App&a){
  const std::array<std::string,4> rows{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
  if(row==3&&col==8){std::string&v=a.authFocus==0?a.authUsername:a.authPassword;if(!v.empty())v.pop_back();return;}
  if(row==3&&col==9){if(a.authFocus==0)a.authUsername.clear();else a.authPassword.clear();return;}
- const char ch=rows[row][col]; std::string&field=a.authFocus==0?a.authUsername:a.authPassword;
+ char ch=rows[row][col]; if(!a.authCaps&&ch>='A'&&ch<='Z')ch=static_cast<char>(ch-'A'+'a'); std::string&field=a.authFocus==0?a.authUsername:a.authPassword;
  const std::size_t limit=a.authFocus==0?24:128; if(field.size()<limit)field.push_back(ch);
 }
 void menuConfirm(App&a){
@@ -451,6 +452,7 @@ void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){i
  if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)a.authKey=(a.authKey+39)%40;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)a.authKey=(a.authKey+1)%40;
  if(b==SDL_CONTROLLER_BUTTON_A)authKeyPress(a);
+ if(b==SDL_CONTROLLER_BUTTON_BACK)a.authCaps=!a.authCaps;
  if(b==SDL_CONTROLLER_BUTTON_Y)a.authFocus=1-a.authFocus;
  if(b==SDL_CONTROLLER_BUTTON_X)submitAuth(a);
  if(b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER)a.authMode=0;
@@ -466,6 +468,19 @@ if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONT
 void touch(App&a,const SDL_TouchFingerEvent&t){
  int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
  if(!a.battle){
+  if(a.menuPage==4){
+   if(a.authMode==2){if(x>=595&&x<=900&&y>=330&&y<=405)submitAuth(a);else if(x<500&&y>470)menuBack(a);return;}
+   if(x>=65&&x<525&&y>=160&&y<392){
+    a.authKey=std::clamp((y-160)/58,0,3)*10+std::clamp((x-65)/46,0,9);
+    authKeyPress(a);return;
+   }
+   if(x>=595&&x<=890&&y>=214&&y<=253){a.authFocus=0;return;}
+   if(x>=595&&x<=890&&y>=289&&y<=328){a.authFocus=1;return;}
+   if(x>=595&&x<=890&&y>=355&&y<=400){submitAuth(a);return;}
+   if(x>=595&&x<=890&&y>=135&&y<=185){a.authMode=1-a.authMode;return;}
+   if(x<500&&y>470)menuBack(a);
+   return;
+  }
   if(a.menuPage==3&&a.menu==0&&x>=250&&x<=435&&y>=195&&y<=230)a.volume=std::clamp((x-260)*100/160,0,100);else if(x>=55&&x<=500&&y>=180&&y<183+(a.menuPage==0?4:3)*72){a.menu=std::clamp((y-183)/72,0,(a.menuPage==0?3:2));menuConfirm(a);}else if(x<500&&y>470)menuBack(a);
   return;
  }
