@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 // Vita ELF packaging appends SCE metadata behind LOAD segment 0. Keep a
@@ -21,6 +22,7 @@ namespace {
 const unsigned char vitaElfPadding[32 * 1024] = {1};
 constexpr int W=960,H=544;
 constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,255}, MUTED{105,143,170,255};
+struct LeaderboardEntry { std::string username; int wins=0, losses=0; };
 struct App {
     bool running=true, battle=false, placing=false, placementHorizontal=true, confirmExit=false;
     int menuPage=0, volume=85, difficulty=1;
@@ -36,6 +38,7 @@ struct App {
     bool gameOverSplashStarted=false, leaderboardLoading=false;
     std::string leaderboardError;
     int leaderboardPosition=0;
+    std::vector<LeaderboardEntry> leaderboard;
     int language=0;
     std::string offlineNickname="Игрок";
     std::string sessionCookie;
@@ -154,29 +157,30 @@ void drawAuth(SDL_Renderer*r,const App&a){
 void drawRoomCode(SDL_Renderer*r,const App&a);
 void drawNetworkLobby(SDL_Renderer*r,const App&a);
 void menu(SDL_Renderer*r,const App&a){
+ if(a.menuPage==8){drawLeaderboard(r,a);return;}
  if(a.menuPage==4){drawAuth(r,a);return;}
  if(a.menuPage==6){drawRoomCode(r,a);return;}
  if(a.menuPage==7){drawNetworkLobby(r,a);return;}
  background(r);text(r,58,42,"МОРСКОЙ БОЙ",37,TEXT,true);text(r,61,87,"МОРСКОЙ БОЙ  /  ВЕРСИЯ ДЛЯ VITA",13,{66,190,216,255},true);accent(r,60,119,340);
- const std::array<std::string,4> mainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ВЫХОД"};
+ const std::array<std::string,5> mainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ЛИДЕРЫ","ВЫХОД"};
  const std::array<std::string,4> aiNames{"СЛОЖНОСТЬ: "+std::string(a.difficulty==0?"ЮНГА":(a.difficulty==1?"КАПИТАН":"АДМИРАЛ")),"КЛАССИЧЕСКИЙ 10 × 10","РАСШИРЕННЫЙ 15 × 15","НАЗАД"};
  const std::array<std::string,3> multiNames{"ИНТЕРНЕТ","ЛОКАЛЬНАЯ ИГРА","НАЗАД"};
  const std::array<std::string,4> networkNames{"РЕЖИМ: "+std::string(a.networkMode==0?"КЛАССИКА 10×10":"РАСШИРЕННЫЙ 15×15"),"СОЗДАТЬ КОМНАТУ","ПОДКЛЮЧИТЬСЯ ПО КОДУ","НАЗАД"};
  const std::array<std::string,3> settingsNames{"ГРОМКОСТЬ","ЯЗЫК","НАЗАД"};
  const std::array<std::string,3> authNames{"ВОЙТИ","РЕГИСТРАЦИЯ","НАЗАД"};
  const std::string* names=nullptr;int count=0;const char* heading="ГЛАВНОЕ МЕНЮ";
- if(a.menuPage==0){names=mainNames.data();count=4;}
+ if(a.menuPage==0){names=mainNames.data();count=(a.authenticated&&a.serverOnline)?5:4;}
  else if(a.menuPage==1){names=aiNames.data();count=4;heading="ПРОТИВ ИИ";}
  else if(a.menuPage==2){names=multiNames.data();count=3;heading="МУЛЬТИПЛЕЕР";}
  else if(a.menuPage==3){names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
  else if(a.menuPage==5){names=networkNames.data();count=4;heading="ИНТЕРНЕТ-МУЛЬТИПЛЕЕР";}
  else {names=authNames.data();count=3;heading="ТРЕБУЕТСЯ АВТОРИЗАЦИЯ";}
  text(r,61,151,heading,14,MUTED,true);
- for(int i=0;i<count;++i){int y=183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);if(a.menuPage==3&&i==0){roundRect(r,260,y+23,160,12,5,{5,18,32,255});roundRect(r,260,y+23,160*a.volume/100,12,5,CYAN);circle(r,260+160*a.volume/100,y+29,8,TEXT);text(r,430,y+19,std::to_string(a.volume)+"%",12,CYAN,true);}else if(a.menuPage==3&&i==1)text(r,300,y+18,"РУССКИЙ",13,CYAN,true);else text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
+ for(int i=0;i<count;++i){int y=count==5?166+i*60:183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);if(a.menuPage==3&&i==0){roundRect(r,260,y+23,160,12,5,{5,18,32,255});roundRect(r,260,y+23,160*a.volume/100,12,5,CYAN);circle(r,260+160*a.volume/100,y+29,8,TEXT);text(r,430,y+19,std::to_string(a.volume)+"%",12,CYAN,true);}else if(a.menuPage==3&&i==1)text(r,300,y+18,"РУССКИЙ",13,CYAN,true);else text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
  panel(r,548,155,354,282);text(r,578,184,a.menuPage==4?"ДОСТУП К МУЛЬТИПЛЕЕРУ":"СОСТОЯНИЕ ИГРОКА",14,{80,190,214,255},true);text(r,578,216,a.menuPage==4?"ВОЙДИТЕ В АККАУНТ":"ГОТОВ К БОЮ",20,TEXT,true);accent(r,578,250,294);
  text(r,578,268,"АККАУНТ",10,MUTED,true);text(r,660,266,a.authenticated?"АВТОРИЗОВАН":"ГОСТЬ  /  НЕ ВОЙДЕН",12,TEXT,true);
  if(a.menuPage==4){text(r,578,299,"ВХОД В ИНТЕРНЕТ-ПРОФИЛЬ",11,TEXT,true);text(r,578,322,"НИКНЕЙМ И ПАРОЛЬ SEA BATTLE",10,MUTED,true);text(r,578,344,"ЛОКАЛЬНАЯ ИГРА ДОСТУПНА БЕЗ ВХОДА",9,MUTED,true);text(r,578,371,"ОФЛАЙН-ПРОФИЛЬ НЕ ЗАВИСИТ ОТ АККАУНТА",9,{94,205,220,255},true);}
- else {circle(r,585,307,5,{235,75,75,255});text(r,600,299,"ИНТЕРНЕТ-СЕРВЕРЫ: НЕТ СВЯЗИ",11,{185,205,216,255},true);circle(r,585,340,5,{235,75,75,255});text(r,600,332,"ЛОКАЛЬНЫЙ СЕРВЕР: НЕ ЗАПУЩЕН",11,{185,205,216,255},true);text(r,578,371,"ПОЗИЦИЯ В РЕЙТИНГЕ",10,MUTED,true);text(r,760,368,"—",16,TEXT,true);roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"СЕТЕВОЕ ПОДКЛЮЧЕНИЕ ЕЩЁ НЕ ГОТОВО",9,{94,205,220,255},true);}
+ else {circle(r,585,304,5,a.serverOnline?SDL_Color{55,210,145,255}:SDL_Color{235,75,75,255});text(r,600,296,a.serverOnline?"ИНТЕРНЕТ-СЕРВЕР: СОЕДИНЕНИЕ ЕСТЬ":"ИНТЕРНЕТ-СЕРВЕР: НЕТ СВЯЗИ",10,TEXT,true);circle(r,585,332,5,a.localServerRunning?SDL_Color{55,210,145,255}:SDL_Color{235,75,75,255});text(r,600,324,a.localServerRunning?"ЛОКАЛЬНЫЙ СЕРВЕР: ЗАПУЩЕН":"ЛОКАЛЬНЫЙ СЕРВЕР: НЕ ЗАПУЩЕН",10,TEXT,true);text(r,578,354,"ПОЗИЦИЯ В ЛИДЕРБОРДЕ",10,MUTED,true);text(r,790,351,a.leaderboardPosition>0?"#"+std::to_string(a.leaderboardPosition):"—",15,TEXT,true);roundRect(r,578,380,294,34,6,{7,51,69,255});text(r,590,389,a.authenticated?"СЕССИЯ АКТИВНА":"НУЖЕН ВХОД В АККАУНТ",10,a.authenticated?CYAN:SDL_Color{255,196,100,255},true);}
  if(!a.notice.empty())text(r,58,475,a.notice,11,{255,150,115,255},true);
  footer(r,a.menuPage==3?"← / →  ИЗМЕНИТЬ   ×  ВЫБРАТЬ":"↑ / ↓  ВЫБОР   ×  ПОДТВЕРДИТЬ",a.menuPage==0?"○  ВЫХОД":"○  НАЗАД");
 }
@@ -204,9 +208,10 @@ void drawNetworkLobby(SDL_Renderer*r,const App&a){
  if(!a.notice.empty())text(r,180,375,a.notice,11,{255,150,115,255},true);
  footer(r,"ПЕРЕДАЙТЕ КОД ДРУГОМУ ИГРОКУ","○ — ОТМЕНА");
 }
-void menuMove(App&a,int delta){int count=a.menuPage==0?4:(a.menuPage==1?4:(a.menuPage==5?4:3));a.menu=(a.menu+delta+count)%count;}
+void menuMove(App&a,int delta){int count=a.menuPage==0?((a.authenticated&&a.serverOnline)?5:4):(a.menuPage==1?4:(a.menuPage==5?4:3));a.menu=(a.menu+delta+count)%count;}
 void menuBack(App&a){
  if(a.menuPage==0){a.running=false;return;}
+ if(a.menuPage==8){a.menuPage=0;a.menu=0;a.notice.clear();return;}
  if(a.menuPage==7||a.menuPage==6){if(a.socket){std::string error;a.socket->emit("leave_room","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.menuPage=5;a.menu=1;a.notice.clear();return;}
  int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?2:(a.menuPage==5?2:2)));
  a.menuPage=0;a.menu=parent;a.notice.clear();
@@ -411,7 +416,7 @@ void authKeyPress(App&a){
  if(field.size()<limit)field.push_back(ch);
 }
 void menuConfirm(App&a){
- if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
+ if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else if(a.menu==3&&a.authenticated&&a.serverOnline){a.menuPage=8;a.menu=0;refreshLeaderboard(a);}else a.running=false;return;}
  if(a.menuPage==1){if(a.menu==0)a.difficulty=(a.difficulty+1)%3;else if(a.menu==1)startMatch(a,10);else if(a.menu==2)startMatch(a,15);else menuBack(a);return;}
  if(a.menuPage==2){if(a.menu==0&&!a.authenticated&&!a.sessionCookie.empty())restoreOnlineSession(a);if(a.menu==0){if(!a.authenticated){a.menuPage=4;a.authMode=0;a.authFocus=0;a.authKey=0;}else{a.menuPage=5;a.menu=0;}}else if(a.menu==1)a.notice="ЛОКАЛЬНАЯ ИГРА БУДЕТ ИСПОЛЬЗОВАТЬ ОФЛАЙН-НИКНЕЙМ";else menuBack(a);return;}
  if(a.menuPage==5){
@@ -427,6 +432,7 @@ void menuConfirm(App&a){
   else menuBack(a);
   return;
  }
+ if(a.menuPage==8){refreshLeaderboard(a);return;}
  if(a.menuPage==6){return;}
  if(a.menuPage==4){menuBack(a);return;}
  if(a.menuPage==3){if(a.menu==1)a.notice="ДОСТУПЕН ПОКА ТОЛЬКО РУССКИЙ ЯЗЫК";else if(a.menu==2)menuBack(a);}
