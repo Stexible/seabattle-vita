@@ -285,6 +285,42 @@ public:
                 return c;
         }
 
+        if (difficulty_ == 2) {
+            std::vector<int> probability(static_cast<std::size_t>(size_ * size_), 0);
+            for (const Ship& ship : player_.ships) {
+                if (ship.sunk) continue;
+                for (bool horizontal : {true, false}) {
+                    if (ship.size == 1 && !horizontal) continue;
+                    for (int r = 0; r < size_; ++r) for (int c = 0; c < size_; ++c) {
+                        bool valid = true;
+                        std::vector<Cell> placement;
+                        for (int i = 0; i < ship.size; ++i) {
+                            Cell p = horizontal ? Cell{r, c + i} : Cell{r + i, c};
+                            if (!inBounds(p) || player_.cells[p.row][p.col] == 3 || player_.cells[p.row][p.col] == 4) { valid = false; break; }
+                            placement.push_back(p);
+                        }
+                        if (!valid) continue;
+                        for (const Cell p : placement) {
+                            if (player_.cells[p.row][p.col] <= 1 && enemy_.fired.count(key(p)) == 0)
+                                ++probability[static_cast<std::size_t>(key(p))];
+                        }
+                    }
+                }
+            }
+            int best = 0;
+            std::vector<Cell> bestCells;
+            for (int r = 0; r < size_; ++r) for (int c = 0; c < size_; ++c) {
+                const int score = probability[static_cast<std::size_t>(key({r,c}))];
+                if (score <= 0 || enemy_.fired.count(key({r,c})) != 0) continue;
+                if (score > best) { best = score; bestCells.clear(); }
+                if (score == best) bestCells.push_back({r,c});
+            }
+            if (!bestCells.empty()) {
+                std::shuffle(bestCells.begin(), bestCells.end(), rng_);
+                return bestCells.front();
+            }
+        }
+
         std::vector<Cell> candidates;
         for (int r = 0; r < size_; ++r) {
             for (int c = 0; c < size_; ++c) {
