@@ -93,7 +93,7 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
  panel(r,x-28,y-67,extent+56,extent+80);
  text(r,x-6,y-55,own?"MY FIELD":"OPPONENT FIELD",fontSize,{90,203,220,255},true);
  const auto alive=[](const naval::Board&board){int count=0;for(const auto&ship:board.ships)if(!ship.sunk)++count;return count;};
- text(r,x+extent-72,y-54,std::to_string(alive(b))+"/"+std::to_string(b.ships.size()),labelSize,MUTED,true);
+ text(r,x+extent-42,y-54,std::to_string(alive(b))+"/"+std::to_string(b.ships.size()),labelSize,MUTED,true);
  accent(r,x-6,y-30,extent+12);
  for(int c=0;c<n;++c)
   text(r,x+c*cell+(cell>=24?8:(cell>=18?5:2)),y-19,std::string(1,static_cast<char>('A'+c)),labelSize,MUTED,true);
