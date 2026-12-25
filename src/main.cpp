@@ -269,7 +269,7 @@ std::vector<std::string> jsonStringArray(const std::string&json,const std::strin
 }
 std::vector<std::string> jsonTopObjectArray(const std::string&json){
  std::vector<std::string>out;int depth=0;bool quoted=false,escaped=false;std::size_t begin=0;
- for(std::size_t p=0;p<json.size();++p){char c=json[p];if(quoted){if(escaped)escaped=false;else if(c=='\\\\')escaped=true;else if(c=='"')quoted=false;continue;}
+ for(std::size_t p=0;p<json.size();++p){char c=json[p];if(quoted){if(escaped)escaped=false;else if(c=='\\')escaped=true;else if(c=='"')quoted=false;continue;}
   if(c=='"'){quoted=true;continue;}if(c=='{'){if(depth++==0)begin=p;}else if(c=='}'&&depth>0){if(--depth==0)out.push_back(json.substr(begin,p-begin+1));}
  }return out;
 }
@@ -389,7 +389,7 @@ bool restoreOnlineSession(App&a){
   return false;
  }
  if(response.status==200){
-  a.authenticated=true;
+  a.authenticated=true;a.serverOnline=true;a.nextStatusCheck=SDL_GetTicks()+30000;
   a.accountName=jsonStringField(response.body,"username");
   if(!response.sessionCookie.empty())a.sessionCookie=response.sessionCookie;
   a.notice.clear();
@@ -447,7 +447,7 @@ void submitAuth(App&a){
  if(response.sessionCookie.empty()){a.notice="СЕРВЕР НЕ ВЕРНУЛ COOKIE СЕССИИ";return;}
  a.sessionCookie=response.sessionCookie; a.accountName=jsonStringField(response.body,"username");
  if(a.accountName.empty())a.accountName=a.authUsername;
- a.authenticated=true; a.authPassword.clear(); a.authMode=2; a.notice="АВТОРИЗАЦИЯ УСПЕШНА";
+ a.authenticated=true;a.serverOnline=true;a.nextStatusCheck=SDL_GetTicks()+30000; a.authPassword.clear(); a.authMode=2; a.notice="АВТОРИЗАЦИЯ УСПЕШНА";
  savePersistentState(a);
 }
 void authKeyPress(App&a){
@@ -817,6 +817,7 @@ if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONT
 void touch(App&a,const SDL_TouchFingerEvent&t){
  int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
  if(!a.battle){
+  if(a.menuPage==8){if(x<500&&y>470)menuBack(a);else if(x>500&&y>470)refreshLeaderboard(a);return;}
   if(a.menuPage==6){
    if(x>=175&&x<799&&y>=250&&y<366){int col=std::clamp((x-175)/78,0,7),row=std::clamp((y-250)/68,0,1);a.roomKey=row*8+col;a.roomCodeInput.push_back(a.roomKey<10?static_cast<char>('0'+a.roomKey):static_cast<char>('A'+a.roomKey-10));if(a.roomCodeInput.size()>6)a.roomCodeInput.resize(6);return;}
    if(y>=380&&y<=420&&x>=175&&x<295){if(!a.roomCodeInput.empty())a.roomCodeInput.pop_back();return;}
@@ -848,7 +849,7 @@ void touch(App&a,const SDL_TouchFingerEvent&t){
    if(x<500&&y>470)menuBack(a);
    return;
   }
-  if(a.menuPage==3&&a.menu==0&&x>=250&&x<=435&&y>=195&&y<=230)a.volume=std::clamp((x-260)*100/160,0,100);else if(x>=55&&x<=500&&y>=180&&y<183+((a.menuPage==0||a.menuPage==5)?4:3)*72){a.menu=std::clamp((y-183)/72,0,(a.menuPage==0?3:2));menuConfirm(a);}else if(x<500&&y>470)menuBack(a);
+  if(a.menuPage==3&&a.menu==0&&x>=250&&x<=435&&y>=195&&y<=230)a.volume=std::clamp((x-260)*100/160,0,100);else if(a.menuPage==0&&a.authenticated&&a.serverOnline&&x>=55&&x<=500&&y>=166&&y<466){a.menu=std::clamp((y-166)/60,0,4);menuConfirm(a);}else if(x>=55&&x<=500&&y>=180&&y<183+((a.menuPage==0||a.menuPage==5)?4:3)*72){a.menu=std::clamp((y-183)/72,0,(a.menuPage==0?3:2));menuConfirm(a);}else if(x<500&&y>470)menuBack(a);
   return;
  }
  if(!a.match)return;
