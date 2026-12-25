@@ -224,8 +224,12 @@ size_t writePollBody(char* data,size_t size,size_t count,void* userdata){
  const size_t bytes=size*count; auto*out=static_cast<std::string*>(userdata);
  if(!out||bytes>kMaxResponseSize-out->size())return 0;out->append(data,bytes);return bytes;
 }
+int pollProgress(void* userdata,curl_off_t,curl_off_t,curl_off_t,curl_off_t){
+ auto*running=static_cast<std::atomic<bool>*>(userdata);return running&&!running->load()?1:0;
+}
 bool pollHttp(const std::string&method,const std::string&url,const std::string&body,
- const std::string&cookie,PollResponse&response,std::string&error,long timeout){
+ const std::string&cookie,PollResponse&response,std::string&error,long timeout,
+ std::atomic<bool>*running=nullptr){
  CURL*curl=curl_easy_init();if(!curl){error="Не удалось создать Socket.IO запрос";return false;}
  struct curl_slist*headers=nullptr;
  headers=curl_slist_append(headers,"Accept: */*");
@@ -241,6 +245,7 @@ bool pollHttp(const std::string&method,const std::string&url,const std::string&b
  curl_easy_setopt(curl,CURLOPT_SSL_VERIFYHOST,2L);
  curl_easy_setopt(curl,CURLOPT_CONNECTTIMEOUT,10L);
  curl_easy_setopt(curl,CURLOPT_TIMEOUT,timeout);
+ if(running){curl_easy_setopt(curl,CURLOPT_NOPROGRESS,0L);curl_easy_setopt(curl,CURLOPT_XFERINFOFUNCTION,pollProgress);curl_easy_setopt(curl,CURLOPT_XFERINFODATA,running);}
  curl_easy_setopt(curl,CURLOPT_NOSIGNAL,1L);
  curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
  if(!cookieHeader.empty())curl_easy_setopt(curl,CURLOPT_COOKIE,cookieHeader.c_str());
@@ -304,7 +309,7 @@ void SocketIoClient::pollLoop(){
  while(running_){
   const std::string url=std::string(kApiBase)+"/socket.io/?EIO=4&transport=polling&sid="+sid_+"&t=vita"+std::to_string(++requestCounter_);
   PollResponse response;std::string error;
-  if(!pollHttp("GET",url,"",cookie_,response,error,28)){
+  if(!pollHttp("GET",url,"",cookie_,response,error,28,&running_)){
    if(running_){std::lock_guard<std::mutex>lock(eventsMutex_);events_.push_back({"transport_error",error});}
    break;
   }
