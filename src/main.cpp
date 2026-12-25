@@ -217,14 +217,17 @@ void submitAuth(App&a){
 }
 void authKeyPress(App&a){
  if(a.authMode==2){submitAuth(a);return;}
-  const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
-  const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%$&^*@"};
-  const auto&rows=a.authSymbols?symbols:letters;
- const std::array<std::string,4> rows{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+ const int row=a.authKey/10,col=a.authKey%10;
+ const std::array<std::string,4> letters{"1234567890","QWERTYUIOP","ASDFGHJKL_","ZXCVBNM-"};
+ const std::array<std::string,4> symbols{"!@#$%^&*()","[]{}?/|~<>", ".,:;=+_-()", "!?%$&^*@"};
+ const auto&rows=a.authSymbols?symbols:letters;
  if(row==3&&col==8){std::string&v=a.authFocus==0?a.authUsername:a.authPassword;if(!v.empty())v.pop_back();return;}
  if(row==3&&col==9){if(a.authFocus==0)a.authUsername.clear();else a.authPassword.clear();return;}
- char ch=rows[row][col]; if(!a.authSymbols&&!a.authCaps&&ch>='A'&&ch<='Z')ch=static_cast<char>(ch-'A'+'a'); std::string&field=a.authFocus==0?a.authUsername:a.authPassword;
- const std::size_t limit=a.authFocus==0?24:128; if(field.size()<limit)field.push_back(ch);
+ char ch=rows[row][col];
+ if(!a.authSymbols&&!a.authCaps&&ch>='A'&&ch<='Z')ch=static_cast<char>(ch-'A'+'a');
+ std::string&field=a.authFocus==0?a.authUsername:a.authPassword;
+ const std::size_t limit=a.authFocus==0?24:128;
+ if(field.size()<limit)field.push_back(ch);
 }
 void menuConfirm(App&a){
  if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
