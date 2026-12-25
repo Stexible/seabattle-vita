@@ -90,7 +90,7 @@ void menu(SDL_Renderer*r,const App&a){
  footer(r,a.menuPage==3?"← / →  ИЗМЕНИТЬ   ×  ВЫБРАТЬ":"↑ / ↓  ВЫБОР   ×  ПОДТВЕРДИТЬ",a.menuPage==0?"○  ВЫХОД":"○  НАЗАД");
 }
 void menuMove(App&a,int delta){int count=a.menuPage==0?4:3;a.menu=(a.menu+delta+count)%count;}
-void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?0:2));a.menuPage=0;a.menu=parent;a.notice.clear();}
+void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?1:2));a.menuPage=0;a.menu=parent;a.notice.clear();}
 void menuConfirm(App&a){
  if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=a.authenticated?2:4;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
  if(a.menuPage==1){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else menuBack(a);return;}
