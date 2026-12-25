@@ -190,7 +190,7 @@ void menuMove(App&a,int delta){int count=a.menuPage==0?4:(a.menuPage==1?4:(a.men
 void menuBack(App&a){
  if(a.menuPage==0){a.running=false;return;}
  if(a.menuPage==7||a.menuPage==6){if(a.socket){std::string error;a.socket->emit("leave_room","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.menuPage=5;a.menu=1;a.notice.clear();return;}
- int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?1:(a.menuPage==5?2:2)));
+ int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?2:(a.menuPage==5?2:2)));
  a.menuPage=0;a.menu=parent;a.notice.clear();
 }
 void savePersistentState(const App&a){
@@ -263,7 +263,7 @@ void processNetworkEvents(App&a){
    std::vector<naval::Cell>fog;
    for(const auto&value:jsonStringArray(j,"fogCells")){const auto comma=value.find(',');if(comma!=std::string::npos)fog.push_back({std::atoi(value.substr(0,comma).c_str()),std::atoi(value.substr(comma+1).c_str())});}
    a.match->networkSetEnemyFleet(fleet,fog);a.match->networkSetTurn(jsonBoolField(j,"yourTurn"));
-   a.networkWaiting=false;a.notice.clear();
+   a.networkWaiting=false;a.networkActionPending=false;a.notice.clear();
   }else if(e.name=="enemy_shot"&&a.match){
    naval::Cell c{jsonIntField(j,"r"),jsonIntField(j,"c")};auto result=a.match->networkReceiveShot(c);
    if(result.valid){a.fxRow=c.row;a.fxCol=c.col;a.fxOnEnemy=false;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();
@@ -297,6 +297,8 @@ void processNetworkEvents(App&a){
    a.match->networkFinish(jsonStringField(j,"winner")!="player");
   }else if((e.name=="opponent_left"||e.name=="opponent_surrendered")&&a.match){
    a.match->networkFinish(true);a.notice="СОПЕРНИК ПОКИНУЛ МАТЧ";
+  }else if((e.name=="opponent_left"||e.name=="opponent_surrendered")&&!a.match){
+   a.networkStatus="СОПЕРНИК ОТКЛЮЧИЛСЯ";
   }else if(e.name=="error_msg"){
    a.notice=j.size()>1&&j.front()=='"'?j.substr(1,j.size()-2):j;
   }else if(e.name=="transport_error"||e.name=="connect_error"){
@@ -640,7 +642,7 @@ void playerFire(App&a){
  if(result.valid){a.fxRow=a.row;a.fxCol=a.col;a.fxOnEnemy=true;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Win:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))),0.75f);}
  if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+1000;
 }
-void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==6){
+void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;if(a.socket){std::string error;a.socket->emit("player_surrender","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.networkWaiting=false;a.networkActionPending=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);a.menuPage=5;a.menu=1;}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==6){
  if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.roomKey=(a.roomKey+12)%16;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.roomKey=(a.roomKey+4)%16;
  if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)a.roomKey=(a.roomKey+15)%16;
