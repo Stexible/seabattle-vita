@@ -44,6 +44,32 @@ struct ShotResult {
     int shipSize = 0;
 };
 
+struct RadarCell {
+    Cell cell;
+    bool ship = false;
+};
+
+struct RadarResult {
+    bool valid = false;
+    std::vector<RadarCell> cells;
+};
+
+struct AirstrikeCellResult {
+    Cell cell;
+    bool hit = false;
+    bool sunk = false;
+    bool mineDestroyed = false;
+    bool fogCleared = false;
+    int shipSize = 0;
+};
+
+struct AirstrikeResult {
+    bool valid = false;
+    bool anyHit = false;
+    bool gameOver = false;
+    std::vector<AirstrikeCellResult> cells;
+};
+
 class Match {
 public:
     explicit Match(int boardSize, bool manualPlayerPlacement = false)
@@ -74,6 +100,14 @@ public:
     int playerMinesAvailable() const { return playerMinesAvailable_; }
     int playerMineBonusTurns() const { return playerMineBonusTurns_; }
     int aiMineBonusTurns() const { return aiMineBonusTurns_; }
+    bool playerRadarUnlocked() const { return playerRadarUnlocked_; }
+    bool playerRadarUsed() const { return playerRadarUsed_; }
+    bool playerAirstrikeUnlocked(int which) const {
+        return which == 1 ? playerAirstrike1Unlocked_ : which == 2 ? playerAirstrike2Unlocked_ : false;
+    }
+    bool playerAirstrikeUsed(int which) const {
+        return which == 1 ? playerAirstrike1Used_ : which == 2 ? playerAirstrike2Used_ : true;
+    }
     bool playerMine(Cell cell) const { return player_.mines.count(key(cell)) != 0; }
     bool enemyMine(Cell cell) const { return enemy_.mines.count(key(cell)) != 0; }
     bool playerCrater(Cell cell) const { return player_.craters.count(key(cell)) != 0; }
@@ -87,6 +121,91 @@ public:
         --playerMinesAvailable_;
         return true;
     }
+
+    RadarResult usePlayerRadar() {
+        RadarResult result;
+        if (!extended_ || over_ || !playerTurn_ || !playerRadarUnlocked_ || playerRadarUsed_) return result;
+        playerRadarUsed_ = true;
+        std::vector<RadarCell> available;
+        for (int r = 0; r < size_; ++r) {
+            for (int c = 0; c < size_; ++c) {
+                Cell cell{r,c};
+                if (player_.fired.count(key(cell))) continue;
+                available.push_back({cell, enemy_.cells[r][c] == 1});
+            }
+        }
+        std::shuffle(available.begin(), available.end(), rng_);
+        const std::size_t count = std::min<std::size_t>(5, available.size());
+        result.cells.assign(available.begin(), available.begin() + count);
+        result.valid = true;
+        return result;
+    }
+
+    AirstrikeResult playerAirstrike(Cell center, int which) {
+        AirstrikeResult result;
+        if (!extended_ || over_ || !playerTurn_ || !inBounds(center)) return result;
+        if (which == 1) {
+            if (!playerAirstrike1Unlocked_ || playerAirstrike1Used_) return result;
+        } else if (which == 2) {
+            if (!playerAirstrike2Unlocked_ || playerAirstrike2Used_) return result;
+        } else return result;
+
+        std::vector<Cell> area;
+        for (int dr = -1; dr <= 1; ++dr)
+            for (int dc = -1; dc <= 1; ++dc) {
+                Cell cell{center.row + dr, center.col + dc};
+                if (inBounds(cell)) area.push_back(cell);
+            }
+        for (const Cell cell : area)
+            if (player_.fired.count(key(cell))) return result;
+
+        if (which == 1) playerAirstrike1Used_ = true;
+        else playerAirstrike2Used_ = true;
+        result.valid = true;
+        for (const Cell cell : area) {
+            const int k = key(cell);
+            player_.fired.insert(k);
+            AirstrikeCellResult item;
+            item.cell = cell;
+            item.fogCleared = enemy_.fog.erase(k) != 0;
+            item.mineDestroyed = enemy_.mines.erase(k) != 0;
+            if (item.mineDestroyed) enemy_.craters.insert(k);
+            if (!item.mineDestroyed && enemy_.cells[cell.row][cell.col] == 1) {
+                item.hit = true;
+                result.anyHit = true;
+                enemy_.cells[cell.row][cell.col] = 2;
+                for (Ship& ship : enemy_.ships) {
+                    const bool contains = std::any_of(ship.cells.begin(), ship.cells.end(),
+                        [&](const Cell& p){ return p.row == cell.row && p.col == cell.col; });
+                    if (!contains || ship.sunk) continue;
+                    const bool allHit = std::all_of(ship.cells.begin(), ship.cells.end(),
+                        [&](const Cell& p){ return enemy_.cells[p.row][p.col] == 2 || enemy_.cells[p.row][p.col] == 4; });
+                    if (allHit) {
+                        ship.sunk = true;
+                        item.sunk = true;
+                        item.shipSize = ship.size;
+                        for (const Cell& p : ship.cells) enemy_.cells[p.row][p.col] = 4;
+                        awardPlayerShip(ship.size);
+                    }
+                    break;
+                }
+            } else if (!item.mineDestroyed) {
+                enemy_.cells[cell.row][cell.col] = 3;
+            }
+            result.cells.push_back(item);
+        }
+        result.gameOver = std::all_of(enemy_.ships.begin(), enemy_.ships.end(),
+            [](const Ship& ship){ return ship.sunk; });
+        if (result.gameOver) {
+            over_ = true;
+            playerWon_ = true;
+        } else if (!result.anyHit) {
+            if (playerMineBonusTurns_ > 0) --playerMineBonusTurns_;
+            else playerTurn_ = false;
+        }
+        return result;
+    }
+
     bool playerPlacementComplete() const { return placementSizes_.empty(); }
     int nextPlayerShipSize() const { return placementSizes_.empty() ? 0 : placementSizes_.front(); }
     std::size_t remainingPlayerShips() const { return placementSizes_.size(); }
@@ -129,7 +248,7 @@ public:
         if (over_ || !playerTurn_) return {};
         ShotResult result = shoot(player_, enemy_, cell);
         if (!result.valid) return result;
-        if (result.sunk && result.shipSize == 3 && extended_) ++playerMinesAvailable_;
+        if (result.sunk && extended_) awardPlayerShip(result.shipSize);
         if (result.gameOver) {
             over_ = true;
             playerWon_ = true;
@@ -175,7 +294,10 @@ public:
         if (!result.valid) return result;
         if (result.sunk) {
             aiTargets_.clear();
-            if (result.shipSize == 3 && extended_) placeAiMine();
+            if (extended_) {
+                if (result.shipSize == 3) placeAiMine();
+                awardAiShip(result.shipSize);
+            }
         }
         if (result.gameOver) {
             over_ = true;
@@ -204,6 +326,35 @@ private:
     int playerMinesAvailable_ = 0;
     int playerMineBonusTurns_ = 0;
     int aiMineBonusTurns_ = 0;
+    bool playerRadarUnlocked_ = false;
+    bool playerRadarUsed_ = false;
+    bool playerAirstrike1Unlocked_ = false;
+    bool playerAirstrike1Used_ = false;
+    bool playerAirstrike2Unlocked_ = false;
+    bool playerAirstrike2Used_ = false;
+    bool aiRadarUnlocked_ = false;
+    bool aiRadarUsed_ = false;
+    bool aiAirstrike1Unlocked_ = false;
+    bool aiAirstrike1Used_ = false;
+    bool aiAirstrike2Unlocked_ = false;
+    bool aiAirstrike2Used_ = false;
+
+    void awardPlayerShip(int shipSize) {
+        if (shipSize == 3) ++playerMinesAvailable_;
+        if (shipSize == 5) playerRadarUnlocked_ = true;
+        if (shipSize == 4) {
+            if (!playerAirstrike1Unlocked_) playerAirstrike1Unlocked_ = true;
+            else playerAirstrike2Unlocked_ = true;
+        }
+    }
+
+    void awardAiShip(int shipSize) {
+        if (shipSize == 5) aiRadarUnlocked_ = true;
+        if (shipSize == 4) {
+            if (!aiAirstrike1Unlocked_) aiAirstrike1Unlocked_ = true;
+            else aiAirstrike2Unlocked_ = true;
+        }
+    }
 
     int key(Cell c) const { return c.row * size_ + c.col; }
     bool inBounds(Cell c) const {
