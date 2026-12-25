@@ -214,6 +214,7 @@ public:
     }
 
     void networkSetTurn(bool yourTurn) { playerTurn_ = yourTurn; }
+    void networkFinish(bool won) { over_=true; playerWon_=won; }
     void networkSetEnemyFleet(const std::vector<std::pair<std::string,int>>& fleet,
                               const std::vector<Cell>& fogCells) {
         resetBoard(enemy_);
