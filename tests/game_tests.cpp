@@ -81,6 +81,19 @@ int main() {
     assert(manualExtended.playerPlacementComplete());
     verifyFleet(manualExtended.playerBoard(), 15, true);
 
+    naval::Match extendedFog(15);
+    assert(extendedFog.playerFogCount() == 12);
+    assert(extendedFog.enemyFogCount() == 12);
+    naval::Cell fogTarget{-1, -1};
+    for (int r = 0; r < 15 && fogTarget.row < 0; ++r)
+        for (int c = 0; c < 15 && fogTarget.row < 0; ++c)
+            if (extendedFog.enemyFog({r, c})) fogTarget = {r, c};
+    assert(fogTarget.row >= 0);
+    const auto fogShot = extendedFog.playerShoot(fogTarget);
+    assert(fogShot.valid && fogShot.fogAbsorbed && !fogShot.hit);
+    assert(!extendedFog.enemyFog(fogTarget));
+    assert(!extendedFog.playerTurn());
+
     naval::Match match(10);
     const auto& enemy = match.enemyBoard();
     int shots = 0;
