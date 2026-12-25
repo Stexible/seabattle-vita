@@ -29,10 +29,12 @@ struct Board {
     std::vector<std::vector<int>> cells;
     std::vector<Ship> ships;
     std::set<int> fired;
+    std::set<int> fog;
 };
 
 struct ShotResult {
     bool valid = false;
+    bool fogAbsorbed = false;
     bool hit = false;
     bool sunk = false;
     bool gameOver = false;
@@ -46,6 +48,7 @@ public:
         if (size_ != 10 && size_ != 15) throw std::invalid_argument("Board size must be 10 or 15");
         resetBoard(player_);
         resetBoard(enemy_);
+        if (extended_) { generateFog(player_); generateFog(enemy_); }
         if (manualPlayerPlacement) {
             placementSizes_ = fleet();
         } else {
@@ -61,6 +64,10 @@ public:
     bool playerWon() const { return playerWon_; }
     const Board& playerBoard() const { return player_; }
     const Board& enemyBoard() const { return enemy_; }
+    bool playerFog(Cell cell) const { return player_.fog.count(key(cell)) != 0; }
+    bool enemyFog(Cell cell) const { return enemy_.fog.count(key(cell)) != 0; }
+    std::size_t playerFogCount() const { return player_.fog.size(); }
+    std::size_t enemyFogCount() const { return enemy_.fog.size(); }
     bool playerPlacementComplete() const { return placementSizes_.empty(); }
     int nextPlayerShipSize() const { return placementSizes_.empty() ? 0 : placementSizes_.front(); }
     std::size_t remainingPlayerShips() const { return placementSizes_.size(); }
@@ -173,6 +180,42 @@ private:
         board.cells.assign(size_, std::vector<int>(size_, 0));
         board.ships.clear();
         board.fired.clear();
+        board.fog.clear();
+    }
+
+    void generateFog(Board& board) {
+        const std::vector<int> blobSizes = (rng_() % 2 == 0)
+            ? std::vector<int>{6, 6} : std::vector<int>{12};
+        std::uniform_int_distribution<int> interior(1, size_ - 2);
+        for (const int targetSize : blobSizes) {
+            Cell seed{-1, -1};
+            for (int attempt = 0; attempt < 500; ++attempt) {
+                Cell candidate{interior(rng_), interior(rng_)};
+                if (!board.fog.count(key(candidate))) { seed = candidate; break; }
+            }
+            if (seed.row < 0) continue;
+            std::vector<Cell> queue{seed};
+            std::set<int> blob{key(seed)};
+            while (static_cast<int>(blob.size()) < targetSize && !queue.empty()) {
+                std::uniform_int_distribution<std::size_t> pick(0, queue.size() - 1);
+                const std::size_t index = pick(rng_);
+                const Cell current = queue[index];
+                std::array<Cell, 4> directions{{{-1,0},{1,0},{0,-1},{0,1}}};
+                std::shuffle(directions.begin(), directions.end(), rng_);
+                bool grew = false;
+                for (const Cell direction : directions) {
+                    Cell next{current.row + direction.row, current.col + direction.col};
+                    const int nextKey = key(next);
+                    if (!inBounds(next) || blob.count(nextKey) || board.fog.count(nextKey)) continue;
+                    blob.insert(nextKey);
+                    queue.push_back(next);
+                    grew = true;
+                    break;
+                }
+                if (!grew) queue.erase(queue.begin() + static_cast<std::ptrdiff_t>(index));
+            }
+            board.fog.insert(blob.begin(), blob.end());
+        }
     }
 
     std::vector<int> fleet() const {
@@ -239,6 +282,10 @@ private:
 
         ShotResult result;
         result.valid = true;
+        if (defender.fog.erase(k) != 0) {
+            result.fogAbsorbed = true;
+            return result;
+        }
         int& value = defender.cells[cell.row][cell.col];
         if (value == 1) {
             result.hit = true;
