@@ -134,7 +134,7 @@ bool restoreOnlineSession(App&a){
 void menuConfirm(App&a){
  if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
  if(a.menuPage==1){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else menuBack(a);return;}
- if(a.menuPage==2){if(a.menu==0&&!a.authenticated&&!a.sessionCookie.empty())restoreOnlineSession(a);if(a.menu==0&&!a.authenticated){a.menuPage=4;a.menu=0;}else if(a.menu==0)a.notice="ПОДКЛЮЧЕНИЕ К ИНТЕРНЕТ-СЕРВЕРУ ЕЩЁ НЕ РЕАЛИЗОВАНО";else if(a.menu==1)a.notice="ЛОКАЛЬНАЯ ИГРА БУДЕТ ИСПОЛЬЗОВАТЬ ОФЛАЙН-НИКНЕЙМ";else menuBack(a);return;}
+ if(a.menuPage==2){if(a.menu==0&&!a.authenticated&&!a.sessionCookie.empty())restoreOnlineSession(a);if(a.menu==0&&!a.authenticated){a.menuPage=4;a.menu=0;}else if(a.menu==0)a.notice="СЕССИЯ АКТИВНА; ИНТЕРНЕТ-ИГРА ЕЩЁ НЕ РЕАЛИЗОВАНА";else if(a.menu==1)a.notice="ЛОКАЛЬНАЯ ИГРА БУДЕТ ИСПОЛЬЗОВАТЬ ОФЛАЙН-НИКНЕЙМ";else menuBack(a);return;}
  if(a.menuPage==4){if(a.menu==0)a.notice="ФОРМА ВХОДА И СЕТЕВОЙ КЛИЕНТ ЕЩЁ НЕ РЕАЛИЗОВАНЫ";else if(a.menu==1)a.notice="РЕГИСТРАЦИЯ НИКНЕЙМА И ПАРОЛЯ БУДЕТ ДОБАВЛЕНА СЕТЕВЫМ КЛИЕНТОМ";else menuBack(a);return;}
  if(a.menuPage==3){if(a.menu==1)a.notice="ДОСТУПЕН ПОКА ТОЛЬКО РУССКИЙ ЯЗЫК";else if(a.menu==2)menuBack(a);}
 }
