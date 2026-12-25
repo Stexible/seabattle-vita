@@ -687,7 +687,7 @@ void touch(App&a,const SDL_TouchFingerEvent&t){
     a.socket=std::make_unique<naval_net::SocketIoClient>();std::string error;
     if(!a.socket->connect(a.sessionCookie,error)){a.notice="СОЕДИНЕНИЕ: "+error;a.socket.reset();return;}
     a.networkGame=true;a.networkHost=false;a.networkReadySent=false;
-    const std::string payload="{\\"code\\":\\""+a.roomCodeInput+"\\"}";
+    const std::string payload="{\"code\":\""+a.roomCodeInput+"\"}";
     if(!a.socket->emit("join_room",payload,error)){a.notice="НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ: "+error;a.socket->disconnect();a.socket.reset();a.networkGame=false;return;}
     a.networkStatus="ПОДКЛЮЧАЕМСЯ К КОМНАТЕ...";return;
    }
