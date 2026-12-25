@@ -63,7 +63,24 @@ void accent(SDL_Renderer*r,int x,int y,int w){roundRect(r,x,y,w,3,1,{0,118,157,2
 void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,14,MUTED,true);SDL_Texture*t=getText(r,rr,true,{145,188,207,255});if(t){int w=0,h=0;SDL_QueryTexture(t,nullptr,nullptr,&w,&h);SDL_Rect d{W-28-w,516,w,h};SDL_RenderCopy(r,t,nullptr,&d);}}
 void startMatch(App&a,int size){try{a.networkGame=false;a.networkReadySent=false;a.networkWaiting=false;a.menuPage=0;a.menu=0;a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true,a.difficulty);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false);
-void finishPlacement(App&a){if(!a.match||!a.match->playerPlacementComplete())return;a.placing=false;a.nextAi=SDL_GetTicks()+1000;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);}
+void finishPlacement(App&a){
+ if(!a.match||!a.match->playerPlacementComplete())return;
+ a.placing=false;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);
+ if(a.networkGame){
+  if(!a.socket||!a.socket->connected()){a.notice="НЕТ СОЕДИНЕНИЯ С ИГРОВЫМ СЕРВЕРОМ";return;}
+  const auto&board=a.match->playerBoard();std::string payload="{\"ships\":[";
+  for(std::size_t i=0;i<board.ships.size();++i){const auto&ship=board.ships[i];if(i)payload+=",";
+   payload+="{\"id\":\""+ship.id+"\",\"size\":"+std::to_string(ship.size)+",\"cells\":[";
+   for(std::size_t j=0;j<ship.cells.size();++j){if(j)payload+=",";payload+="["+std::to_string(ship.cells[j].row)+","+std::to_string(ship.cells[j].col)+"]";}
+   payload+="]}";
+  }
+  payload+="],\"fogCells\":[";std::size_t n=0;
+  for(int key:board.fog){if(n++)payload+=",";payload+="\""+std::to_string(key/a.boardSize)+","+std::to_string(key%a.boardSize)+"\"";}
+  payload+="]}";std::string error;
+  if(!a.socket->emit("player_ready",payload,error)){a.notice="НЕ УДАЛОСЬ ОТПРАВИТЬ РАССТАНОВКУ: "+error;return;}
+  a.networkReadySent=true;a.networkWaiting=true;a.notice="ФЛОТ ГОТОВ. ОЖИДАНИЕ СОПЕРНИКА...";
+ }else a.nextAi=SDL_GetTicks()+1000;
+}
 void drawPlacement(SDL_Renderer*r,const App&a){
  background(r);if(!a.match)return;const auto&m=*a.match;const int n=m.size(),cell=n==15?22:31,ox=(W-n*cell)/2,oy=125;
  text(r,32,18,n==15?"РАССТАНОВКА ФЛОТА  /  15 × 15":"РАССТАНОВКА ФЛОТА  /  10 × 10",22,TEXT,true);
@@ -120,6 +137,8 @@ void drawAuth(SDL_Renderer*r,const App&a){
  if(!a.notice.empty())text(r,595,414,a.notice,10,{255,150,115,255},true);
  footer(r,"↑↓←→ — КЛАВИШИ   × — ВВОД   △ — ПОЛЕ","BACK — РЕГИСТР   START — СИМВОЛЫ   L/R — РЕЖИМ");
 }
+void drawRoomCode(SDL_Renderer*r,const App&a);
+void drawNetworkLobby(SDL_Renderer*r,const App&a);
 void menu(SDL_Renderer*r,const App&a){
  if(a.menuPage==4){drawAuth(r,a);return;}
  if(a.menuPage==6){drawRoomCode(r,a);return;}
@@ -168,7 +187,12 @@ void drawNetworkLobby(SDL_Renderer*r,const App&a){
  footer(r,"ПЕРЕДАЙТЕ КОД ДРУГОМУ ИГРОКУ","○ — ОТМЕНА");
 }
 void menuMove(App&a,int delta){int count=a.menuPage==0?4:(a.menuPage==1?4:(a.menuPage==5?4:3));a.menu=(a.menu+delta+count)%count;}
-void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?1:2));a.menuPage=0;a.menu=parent;a.notice.clear();}
+void menuBack(App&a){
+ if(a.menuPage==0){a.running=false;return;}
+ if(a.menuPage==7||a.menuPage==6){if(a.socket){std::string error;a.socket->emit("leave_room","{}",error);a.socket->disconnect();a.socket.reset();}a.networkGame=false;a.menuPage=5;a.menu=1;a.notice.clear();return;}
+ int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?1:(a.menuPage==5?2:2)));
+ a.menuPage=0;a.menu=parent;a.notice.clear();
+}
 void savePersistentState(const App&a){
  naval_storage::Settings settings;
  settings.volume=a.volume;
@@ -260,7 +284,21 @@ void authKeyPress(App&a){
 void menuConfirm(App&a){
  if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
  if(a.menuPage==1){if(a.menu==0)a.difficulty=(a.difficulty+1)%3;else if(a.menu==1)startMatch(a,10);else if(a.menu==2)startMatch(a,15);else menuBack(a);return;}
- if(a.menuPage==2){if(a.menu==0&&!a.authenticated&&!a.sessionCookie.empty())restoreOnlineSession(a);if(a.menu==0){a.menuPage=4;a.authMode=a.authenticated?2:0;a.authFocus=0;a.authKey=0;}else if(a.menu==1)a.notice="ЛОКАЛЬНАЯ ИГРА БУДЕТ ИСПОЛЬЗОВАТЬ ОФЛАЙН-НИКНЕЙМ";else menuBack(a);return;}
+ if(a.menuPage==2){if(a.menu==0&&!a.authenticated&&!a.sessionCookie.empty())restoreOnlineSession(a);if(a.menu==0){if(!a.authenticated){a.menuPage=4;a.authMode=0;a.authFocus=0;a.authKey=0;}else{a.menuPage=5;a.menu=0;}}else if(a.menu==1)a.notice="ЛОКАЛЬНАЯ ИГРА БУДЕТ ИСПОЛЬЗОВАТЬ ОФЛАЙН-НИКНЕЙМ";else menuBack(a);return;}
+ if(a.menuPage==5){
+  if(a.menu==0)a.networkMode=1-a.networkMode;
+  else if(a.menu==1){
+   a.socket=std::make_unique<naval_net::SocketIoClient>();std::string error;
+   if(!a.socket->connect(a.sessionCookie,error)){a.notice="СОЕДИНЕНИЕ: "+error;a.socket.reset();return;}
+   a.networkGame=true;a.networkHost=true;a.networkReadySent=false;
+   const std::string payload="{\"mode\":\""+std::string(a.networkMode==0?"classic":"extended")+"\"}";
+   if(!a.socket->emit("create_room",payload,error)){a.notice="НЕ УДАЛОСЬ СОЗДАТЬ КОМНАТУ: "+error;a.socket->disconnect();a.socket.reset();return;}
+   a.menuPage=7;a.networkStatus="СОЗДАЁМ КОМНАТУ...";a.notice.clear();
+  }else if(a.menu==2){a.menuPage=6;a.roomCodeInput.clear();a.roomKey=0;a.notice.clear();}
+  else menuBack(a);
+  return;
+ }
+ if(a.menuPage==6){return;}
  if(a.menuPage==4){menuBack(a);return;}
  if(a.menuPage==3){if(a.menu==1)a.notice="ДОСТУПЕН ПОКА ТОЛЬКО РУССКИЙ ЯЗЫК";else if(a.menu==2)menuBack(a);}
 }
