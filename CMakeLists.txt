@@ -67,6 +67,7 @@ target_compile_options(navalstrike PRIVATE
 target_link_libraries(navalstrike PRIVATE
     SDL2::SDL2
     "${SDL2_TTF_LIBRARY}"
+    SceTouch_stub
     freetype
     harfbuzz
     png
