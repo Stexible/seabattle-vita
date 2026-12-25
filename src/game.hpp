@@ -72,8 +72,8 @@ struct AirstrikeResult {
 
 class Match {
 public:
-    explicit Match(int boardSize, bool manualPlayerPlacement = false)
-        : size_(boardSize), extended_(boardSize == 15), rng_(std::random_device{}()) {
+    explicit Match(int boardSize, bool manualPlayerPlacement = false, int difficulty = 1)
+        : size_(boardSize), extended_(boardSize == 15), difficulty_(std::clamp(difficulty, 0, 2)), rng_(std::random_device{}()) {
         if (size_ != 10 && size_ != 15) throw std::invalid_argument("Board size must be 10 or 15");
         resetBoard(player_);
         resetBoard(enemy_);
@@ -268,6 +268,16 @@ public:
     }
 
     Cell chooseAiTarget() {
+        if (difficulty_ == 0) {
+            std::vector<Cell> candidates;
+            for (int r = 0; r < size_; ++r) for (int c = 0; c < size_; ++c) {
+                Cell p{r,c};
+                if (enemy_.fired.count(key(p)) == 0 && player_.cells[r][c] != 2 && player_.cells[r][c] != 3 && player_.cells[r][c] != 4) candidates.push_back(p);
+            }
+            if (candidates.empty()) return {-1,-1};
+            std::shuffle(candidates.begin(), candidates.end(), rng_);
+            return candidates.front();
+        }
         while (!aiTargets_.empty()) {
             Cell c = aiTargets_.back();
             aiTargets_.pop_back();
@@ -320,6 +330,7 @@ public:
 private:
     int size_;
     bool extended_;
+    int difficulty_ = 1;
     bool playerTurn_ = true;
     bool over_ = false;
     bool playerWon_ = false;
