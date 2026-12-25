@@ -24,6 +24,10 @@ constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,25
 struct App {
     bool running=true, battle=false, placing=false, placementHorizontal=true, confirmExit=false;
     int menuPage=0, volume=85, difficulty=1;
+    int networkMode=0, roomKey=0;
+    bool networkGame=false, networkReadySent=false, networkWaiting=false, networkHost=false;
+    std::string roomCode, roomCodeInput, networkStatus;
+    std::unique_ptr<naval_net::SocketIoClient> socket;
     std::string accountName, authUsername, authPassword;
     int authMode=0, authFocus=0, authKey=0;
     bool authCaps=true, authSymbols=false;
@@ -57,7 +61,7 @@ void background(SDL_Renderer*r){for(int y=0;y<H;y+=4){float k=static_cast<float>
 void panel(SDL_Renderer*r,int x,int y,int w,int h){roundRect(r,x+2,y+5,w,h,13,{1,7,17,180});roundRect(r,x,y,w,h,13,PANEL);outline(r,x,y,w,h,{20,73,101,255});line(r,x+16,y+1,x+w-16,y+1,{26,110,139,255});}
 void accent(SDL_Renderer*r,int x,int y,int w){roundRect(r,x,y,w,3,1,{0,118,157,255});roundRect(r,x,y,w/3,3,1,CYAN);}
 void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,14,MUTED,true);SDL_Texture*t=getText(r,rr,true,{145,188,207,255});if(t){int w=0,h=0;SDL_QueryTexture(t,nullptr,nullptr,&w,&h);SDL_Rect d{W-28-w,516,w,h};SDL_RenderCopy(r,t,nullptr,&d);}}
-void startMatch(App&a,int size){try{a.menuPage=0;a.menu=0;a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true,a.difficulty);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
+void startMatch(App&a,int size){try{a.networkGame=false;a.networkReadySent=false;a.networkWaiting=false;a.menuPage=0;a.menu=0;a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true,a.difficulty);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false);
 void finishPlacement(App&a){if(!a.match||!a.match->playerPlacementComplete())return;a.placing=false;a.nextAi=SDL_GetTicks()+1000;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);}
 void drawPlacement(SDL_Renderer*r,const App&a){
@@ -118,10 +122,13 @@ void drawAuth(SDL_Renderer*r,const App&a){
 }
 void menu(SDL_Renderer*r,const App&a){
  if(a.menuPage==4){drawAuth(r,a);return;}
+ if(a.menuPage==6){drawRoomCode(r,a);return;}
+ if(a.menuPage==7){drawNetworkLobby(r,a);return;}
  background(r);text(r,58,42,"МОРСКОЙ БОЙ",37,TEXT,true);text(r,61,87,"МОРСКОЙ БОЙ  /  ВЕРСИЯ ДЛЯ VITA",13,{66,190,216,255},true);accent(r,60,119,340);
  const std::array<std::string,4> mainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ВЫХОД"};
  const std::array<std::string,4> aiNames{"СЛОЖНОСТЬ: "+std::string(a.difficulty==0?"ЮНГА":(a.difficulty==1?"КАПИТАН":"АДМИРАЛ")),"КЛАССИЧЕСКИЙ 10 × 10","РАСШИРЕННЫЙ 15 × 15","НАЗАД"};
  const std::array<std::string,3> multiNames{"ИНТЕРНЕТ","ЛОКАЛЬНАЯ ИГРА","НАЗАД"};
+ const std::array<std::string,4> networkNames{"РЕЖИМ: "+std::string(a.networkMode==0?"КЛАССИКА 10×10":"РАСШИРЕННЫЙ 15×15"),"СОЗДАТЬ КОМНАТУ","ПОДКЛЮЧИТЬСЯ ПО КОДУ","НАЗАД"};
  const std::array<std::string,3> settingsNames{"ГРОМКОСТЬ","ЯЗЫК","НАЗАД"};
  const std::array<std::string,3> authNames{"ВОЙТИ","РЕГИСТРАЦИЯ","НАЗАД"};
  const std::string* names=nullptr;int count=0;const char* heading="ГЛАВНОЕ МЕНЮ";
@@ -129,6 +136,7 @@ void menu(SDL_Renderer*r,const App&a){
  else if(a.menuPage==1){names=aiNames.data();count=4;heading="ПРОТИВ ИИ";}
  else if(a.menuPage==2){names=multiNames.data();count=3;heading="МУЛЬТИПЛЕЕР";}
  else if(a.menuPage==3){names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
+ else if(a.menuPage==5){names=networkNames.data();count=4;heading="ИНТЕРНЕТ-МУЛЬТИПЛЕЕР";}
  else {names=authNames.data();count=3;heading="ТРЕБУЕТСЯ АВТОРИЗАЦИЯ";}
  text(r,61,151,heading,14,MUTED,true);
  for(int i=0;i<count;++i){int y=183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);if(a.menuPage==3&&i==0){roundRect(r,260,y+23,160,12,5,{5,18,32,255});roundRect(r,260,y+23,160*a.volume/100,12,5,CYAN);circle(r,260+160*a.volume/100,y+29,8,TEXT);text(r,430,y+19,std::to_string(a.volume)+"%",12,CYAN,true);}else if(a.menuPage==3&&i==1)text(r,300,y+18,"РУССКИЙ",13,CYAN,true);else text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
@@ -139,7 +147,27 @@ void menu(SDL_Renderer*r,const App&a){
  if(!a.notice.empty())text(r,58,475,a.notice,11,{255,150,115,255},true);
  footer(r,a.menuPage==3?"← / →  ИЗМЕНИТЬ   ×  ВЫБРАТЬ":"↑ / ↓  ВЫБОР   ×  ПОДТВЕРДИТЬ",a.menuPage==0?"○  ВЫХОД":"○  НАЗАД");
 }
-void menuMove(App&a,int delta){int count=a.menuPage==0?4:(a.menuPage==1?4:3);a.menu=(a.menu+delta+count)%count;}
+void drawRoomCode(SDL_Renderer*r,const App&a){
+ background(r);text(r,58,38,"ПОДКЛЮЧЕНИЕ К КОМНАТЕ",27,TEXT,true);
+ panel(r,120,105,720,330);
+ text(r,160,135,"ВВЕДИТЕ ШЕСТИЗНАЧНЫЙ КОД",15,CYAN,true);
+ roundRect(r,160,170,640,54,8,{4,18,34,255});outline(r,160,170,640,54,CYAN);
+ std::string shown=a.roomCodeInput;while(shown.size()<6)shown+="_";
+ text(r,190,180,shown,28,TEXT,true);
+ for(int i=0;i<16;++i){int x=175+(i%8)*78,y=250+(i/8)*68;std::string key(1,i<10?static_cast<char>('0'+i):static_cast<char>('A'+i-10));bool sel=i==a.roomKey;roundRect(r,x,y,62,48,6,sel?SDL_Color{8,88,116,255}:SDL_Color{6,29,49,255});outline(r,x,y,62,48,sel?CYAN:SDL_Color{24,75,99,255});text(r,x+20,y+11,key,18,TEXT,true);}
+ if(!a.notice.empty())text(r,160,410,a.notice,11,{255,150,115,255},true);
+ footer(r,"СТРЕЛКИ — ВЫБОР   × — ДОБАВИТЬ   △ — УДАЛИТЬ","□ — ПОДКЛЮЧИТЬ   ○ — НАЗАД");
+}
+void drawNetworkLobby(SDL_Renderer*r,const App&a){
+ background(r);text(r,58,38,"ИНТЕРНЕТ-КОМНАТА",27,TEXT,true);
+ panel(r,130,115,700,300);
+ text(r,180,155,"КОД ДЛЯ СОПЕРНИКА",14,MUTED,true);
+ text(r,180,195,a.roomCode,48,CYAN,true);
+ text(r,180,285,a.networkStatus.empty()?"ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ...":a.networkStatus,17,TEXT,true);
+ text(r,180,335,a.networkMode==0?"КЛАССИКА 10 × 10":"РАСШИРЕННЫЙ РЕЖИМ 15 × 15",13,MUTED,true);
+ footer(r,"ПЕРЕДАЙТЕ КОД ДРУГОМУ ИГРОКУ","○ — ОТМЕНА");
+}
+void menuMove(App&a,int delta){int count=a.menuPage==0?4:(a.menuPage==1?4:(a.menuPage==5?4:3));a.menu=(a.menu+delta+count)%count;}
 void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}int parent=a.menuPage==1?0:(a.menuPage==2?1:(a.menuPage==4?1:2));a.menuPage=0;a.menu=parent;a.notice.clear();}
 void savePersistentState(const App&a){
  naval_storage::Settings settings;
