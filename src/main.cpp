@@ -69,10 +69,10 @@ FieldView fieldView(const App&a,bool own){
  const float baseCell=a.boardSize==15?21.0f:27.0f;
  const float amount=std::abs(a.zoomBlend);
  const bool focused=own?a.zoomBlend<0:a.zoomBlend>0;
- const float targetCell=a.boardSize==15?(focused?24.0f:11.0f):(focused?31.0f:13.0f);
+ const float targetCell=a.boardSize==15?(focused?23.0f:11.0f):(focused?30.0f:13.0f);
  const float baseX=own?105.0f:569.0f;
  const float targetX=own?(focused?65.0f:100.0f):(focused?545.0f:730.0f);
- const float targetY=focused?126.0f:235.0f;
+ const float targetY=focused?140.0f:235.0f;
  return {mix(baseX,targetX,amount),mix(158.0f,targetY,amount),mix(baseCell,targetCell,amount)};
 }
 void updateZoomAnimation(App&a){
