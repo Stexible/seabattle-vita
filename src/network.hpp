@@ -46,7 +46,7 @@ private:
     std::deque<SocketEvent> events_;
     std::string sid_;
     std::string cookie_;
-    unsigned int requestCounter_ = 0;
+    std::atomic<unsigned int> requestCounter_{0};
     bool postPacket(const std::string& packet, std::string& error);
     void pollLoop();
 };
