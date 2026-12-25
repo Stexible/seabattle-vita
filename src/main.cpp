@@ -11,7 +11,9 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -40,6 +42,13 @@ struct App {
     std::string leaderboardError;
     int leaderboardPosition=0;
     std::vector<LeaderboardEntry> leaderboard;
+    std::thread apiThread;
+    std::mutex apiMutex;
+    bool apiDone=false;
+    int apiTask=0;
+    naval_net::HttpResponse apiResponse;
+    std::string apiError;
+    bool apiTransportOk=false;
     int language=0;
     std::string offlineNickname="Игрок";
     std::string sessionCookie;
@@ -282,19 +291,40 @@ std::vector<naval::Cell> jsonCellPairs(const std::string&json,const std::string&
  std::vector<naval::Cell>out;const std::string token="\""+key+"\":[";auto p=json.find(token);if(p==std::string::npos)return out;p+=token.size();
  while(p<json.size()&&json[p]!=']'){if(json[p]=='['){++p;while(p<json.size()&&(json[p]==' '||json[p]==','))++p;char*end=nullptr;int r=std::strtol(json.c_str()+p,&end,10);if(end==json.c_str()+p)break;p=static_cast<std::size_t>(end-json.c_str());while(p<json.size()&&(json[p]==' '||json[p]==','))++p;int c=std::strtol(json.c_str()+p,&end,10);if(end==json.c_str()+p)break;p=static_cast<std::size_t>(end-json.c_str());while(p<json.size()&&json[p]!=']')++p;if(p<json.size())++p;out.push_back({r,c});}else ++p;}return out;
 }
-void refreshLeaderboard(App&a){
- a.nextLeaderboardCheck=SDL_GetTicks()+300000;
- if(!a.serverOnline||!a.authenticated){a.leaderboardError="ТРЕБУЕТСЯ СОЕДИНЕНИЕ И АВТОРИЗАЦИЯ";return;}
- a.leaderboardLoading=true;a.leaderboardError.clear();naval_net::HttpResponse response;std::string error;
- if(!naval_net::request("GET","/api/scores/leaderboard?category=all","",a.sessionCookie,response,error)||response.status!=200){
-  a.leaderboardError=error.empty()?"ОШИБКА СЕРВЕРА: "+std::to_string(response.status):error;a.leaderboardLoading=false;return;
+void startApiRequest(App&a,int task){
+ if(a.apiThread.joinable()||a.apiTask!=0)return;
+ if(task==2&&(!a.serverOnline||!a.authenticated)){a.leaderboardError="ТРЕБУЕТСЯ СОЕДИНЕНИЕ И АВТОРИЗАЦИЯ";return;}
+ a.apiTask=task;a.apiDone=false;a.apiError.clear();a.apiResponse={};a.apiTransportOk=false;
+ if(task==2){a.leaderboardLoading=true;a.leaderboardError.clear();a.nextLeaderboardCheck=SDL_GetTicks()+300000;}else a.nextStatusCheck=SDL_GetTicks()+30000;
+ const std::string cookie=a.sessionCookie;
+ a.apiThread=std::thread([&a,cookie,task]{
+  naval_net::HttpResponse response;std::string error;bool ok=naval_net::initialize(error);
+  if(ok)ok=naval_net::request("GET",task==1?"/api/auth/me":"/api/scores/leaderboard?category=all","",cookie,response,error);
+  std::lock_guard<std::mutex>lock(a.apiMutex);a.apiResponse=std::move(response);a.apiError=std::move(error);a.apiTransportOk=ok;a.apiDone=true;
+ });
+}
+void refreshLeaderboard(App&a){startApiRequest(a,2);}
+void processApiResult(App&a){
+ if(a.apiTask==0)return;
+ {std::lock_guard<std::mutex>lock(a.apiMutex);if(!a.apiDone)return;}
+ if(a.apiThread.joinable())a.apiThread.join();
+ naval_net::HttpResponse response;std::string error;bool ok=false;int task=a.apiTask;
+ {std::lock_guard<std::mutex>lock(a.apiMutex);response=std::move(a.apiResponse);error=std::move(a.apiError);ok=a.apiTransportOk;a.apiDone=false;}
+ a.apiTask=0;
+ if(task==1){
+  if(!ok){a.serverOnline=false;a.authenticated=false;}
+  else{a.serverOnline=response.status>0;
+   if(response.status==200){a.authenticated=true;a.accountName=jsonStringField(response.body,"username");if(!response.sessionCookie.empty())a.sessionCookie=response.sessionCookie;}
+   else if(response.status==401||response.status==403){a.authenticated=false;a.accountName.clear();a.sessionCookie.clear();a.leaderboard.clear();a.leaderboardPosition=0;a.nextLeaderboardCheck=0;savePersistentState(a);}
+   else if(response.status>=500)a.authenticated=false;
+  }
+ }else if(task==2){
+  if(!ok||response.status!=200)a.leaderboardError=error.empty()?"ОШИБКА СЕРВЕРА: "+std::to_string(response.status):error;
+  else{a.leaderboard.clear();a.leaderboardPosition=0;
+   for(const auto&item:jsonTopObjectArray(response.body)){LeaderboardEntry e;e.username=jsonStringField(item,"username");e.wins=jsonIntField(item,"wins");e.losses=jsonIntField(item,"losses");if(!e.username.empty()){a.leaderboard.push_back(e);if(e.username==a.accountName)a.leaderboardPosition=static_cast<int>(a.leaderboard.size());}}
+   a.leaderboardError.clear();
+  }a.leaderboardLoading=false;
  }
- a.leaderboard.clear();a.leaderboardPosition=0;
- for(const auto&item:jsonTopObjectArray(response.body)){
-  LeaderboardEntry e;e.username=jsonStringField(item,"username");e.wins=jsonIntField(item,"wins");e.losses=jsonIntField(item,"losses");
-  if(!e.username.empty()){a.leaderboard.push_back(e);if(e.username==a.accountName)a.leaderboardPosition=static_cast<int>(a.leaderboard.size());}
- }
- a.leaderboardLoading=false;
 }
 void startNetworkSetup(App&a,int size){
  try{
@@ -415,20 +445,7 @@ bool restoreOnlineSession(App&a){
  a.notice="СЕРВЕР ОТВЕТИЛ: "+std::to_string(response.status);
  return false;
 }
-void refreshPlayerStatus(App&a){
- std::string error;
- if(!naval_net::initialize(error)){a.serverOnline=false;a.authenticated=false;a.nextStatusCheck=SDL_GetTicks()+30000;return;}
- naval_net::HttpResponse response;
- if(!naval_net::request("GET","/api/auth/me","",a.sessionCookie,response,error)){
-  a.serverOnline=false;a.authenticated=false;
- }else{
-  a.serverOnline=response.status>0;
-  if(response.status==200){a.authenticated=true;a.accountName=jsonStringField(response.body,"username");if(!response.sessionCookie.empty())a.sessionCookie=response.sessionCookie;}
-  else if(response.status==401||response.status==403){a.authenticated=false;a.accountName.clear();a.sessionCookie.clear();a.leaderboard.clear();a.leaderboardPosition=0;a.nextLeaderboardCheck=0;savePersistentState(a);}
-  else if(response.status>=500){a.authenticated=false;}
- }
- a.nextStatusCheck=SDL_GetTicks()+30000;
-}
+void refreshPlayerStatus(App&a){startApiRequest(a,1);}
 void submitAuth(App&a){
  if(a.authMode==2){
   std::string error; naval_net::HttpResponse response;
@@ -902,6 +919,6 @@ void keyUp(App&a,SDL_Keycode k){if((k==SDLK_UP&&a.moveDy==-1)||(k==SDLK_DOWN&&a.
 void updateAI(App&a){if(a.networkGame||!a.match||a.match->over()||a.match->playerTurn()||SDL_GetTicks()<a.nextAi)return;naval::Cell target=a.match->chooseAiTarget();if(target.row<0)return;auto result=a.match->aiShoot(target);if(result.valid){a.fxRow=target.row;a.fxCol=target.col;a.fxOnEnemy=false;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Lose:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))),-0.75f);}a.nextAi=SDL_GetTicks()+1000;}
 }
 int main(int,char**){SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"2");SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS|SDL_INIT_AUDIO)!=0){std::fprintf(stderr,"SDL_Init: %s\n",SDL_GetError());return 1;}sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK,SCE_TOUCH_SAMPLING_STATE_STOP);if(TTF_Init()!=0){std::fprintf(stderr,"TTF_Init: %s\n",TTF_GetError());SDL_Quit();return 1;}font=TTF_OpenFont("app0:assets/DejaVuSans.ttf",18);fontBold=TTF_OpenFont("app0:assets/DejaVuSans.ttf",18);if(!font||!fontBold){std::fprintf(stderr,"Font load failed: %s\n",TTF_GetError());if(font)TTF_CloseFont(font);if(fontBold)TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}naval_audio::init();TTF_SetFontHinting(font,TTF_HINTING_LIGHT);TTF_SetFontHinting(fontBold,TTF_HINTING_LIGHT);TTF_SetFontStyle(fontBold,TTF_STYLE_BOLD);SDL_Window*w=SDL_CreateWindow("Naval Strike Vita",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_SHOWN);if(!w){std::fprintf(stderr,"Window: %s\n",SDL_GetError());TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}SDL_Renderer*r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED);if(!r)r=SDL_CreateRenderer(w,-1,SDL_RENDERER_SOFTWARE);if(!r){SDL_DestroyWindow(w);TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();SDL_Quit();return 1;}SDL_GameController*c=nullptr;for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i)&&(c=SDL_GameControllerOpen(i)))break;createBackgroundTexture(r);App a;naval_storage::Settings savedSettings;naval_storage::load(savedSettings);a.volume=savedSettings.volume;a.language=savedSettings.language;a.offlineNickname=savedSettings.offlineNickname;a.sessionCookie=savedSettings.sessionCookie;int lastSavedVolume=a.volume;while(a.running){naval_audio::setVolume(a.volume/100.0f*2.0f);SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)a.running=false;if(e.type==SDL_CONTROLLERBUTTONDOWN)button(a,r,static_cast<SDL_GameControllerButton>(e.cbutton.button));if(e.type==SDL_CONTROLLERBUTTONUP){auto b=static_cast<SDL_GameControllerButton>(e.cbutton.button);if(b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.leftShoulderHeld=false;refreshHeldZoom(a);}if(b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.rightShoulderHeld=false;refreshHeldZoom(a);}if((b==SDL_CONTROLLER_BUTTON_DPAD_UP&&a.moveDy==-1)||(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN&&a.moveDy==1)||(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT&&a.moveDx==-1)||(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT&&a.moveDx==1)){a.moveDx=0;a.moveDy=0;a.moveRepeating=false;}}if(e.type==SDL_KEYDOWN&&e.key.repeat==0)keyDown(a,r,e.key.keysym.sym);if(e.type==SDL_KEYUP)keyUp(a,e.key.keysym.sym);if(e.type==SDL_FINGERDOWN)touch(a,e.tfinger);if(e.type==SDL_CONTROLLERDEVICEADDED&&!c&&SDL_IsGameController(e.cdevice.which))c=SDL_GameControllerOpen(e.cdevice.which);if(e.type==SDL_CONTROLLERDEVICEREMOVED&&c&&e.cdevice.which==SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c))){SDL_GameControllerClose(c);c=nullptr;}}if(a.zoomReturnAt&&SDL_GetTicks()>=a.zoomReturnAt){a.zoomReturnAt=0;setZoom(a,0);}
-if(a.pendingShot&&SDL_GetTicks()-a.pendingShotAt>20000){a.pendingShot=false;a.pendingShotRow=-1;a.pendingShotCol=-1;a.networkActionPending=false;a.notice="СЕРВЕР НЕ ПОДТВЕРДИЛ ВЫСТРЕЛ. ПРОВЕРЬТЕ СОЕДИНЕНИЕ.";}if(a.volume!=lastSavedVolume){savedSettings.volume=a.volume;savedSettings.language=a.language;savedSettings.offlineNickname=a.offlineNickname;savedSettings.sessionCookie=a.sessionCookie;if(naval_storage::save(savedSettings))lastSavedVolume=a.volume;}processNetworkEvents(a);if(SDL_GetTicks()>=a.nextStatusCheck&&!a.battle&&a.menuPage!=4&&a.menuPage!=6&&a.menuPage!=7&&a.menuPage!=8)refreshPlayerStatus(a);if(!a.battle&&a.menuPage==0&&a.authenticated&&a.serverOnline&&SDL_GetTicks()>=a.nextLeaderboardCheck)refreshLeaderboard(a);analog(a,c);updateMovement(a);updateAI(a);if(a.battle&&a.match&&a.match->over()&&!a.gameOverSplashStarted){a.gameOverSplashStarted=true;a.gameOverSplashUntil=SDL_GetTicks()+5000;}updateZoomAnimation(a);if(a.battle){if(a.placing)drawPlacement(r,a);else board(r,a);}else menu(r,a);
+processApiResult(a);if(a.pendingShot&&SDL_GetTicks()-a.pendingShotAt>20000){a.pendingShot=false;a.pendingShotRow=-1;a.pendingShotCol=-1;a.networkActionPending=false;a.notice="СЕРВЕР НЕ ПОДТВЕРДИЛ ВЫСТРЕЛ. ПРОВЕРЬТЕ СОЕДИНЕНИЕ.";}if(a.volume!=lastSavedVolume){savedSettings.volume=a.volume;savedSettings.language=a.language;savedSettings.offlineNickname=a.offlineNickname;savedSettings.sessionCookie=a.sessionCookie;if(naval_storage::save(savedSettings))lastSavedVolume=a.volume;}processNetworkEvents(a);if(SDL_GetTicks()>=a.nextStatusCheck&&!a.battle&&a.menuPage!=4&&a.menuPage!=6&&a.menuPage!=7&&a.menuPage!=8)refreshPlayerStatus(a);if(!a.battle&&a.menuPage==0&&a.authenticated&&a.serverOnline&&SDL_GetTicks()>=a.nextLeaderboardCheck)refreshLeaderboard(a);analog(a,c);updateMovement(a);updateAI(a);if(a.battle&&a.match&&a.match->over()&&!a.gameOverSplashStarted){a.gameOverSplashStarted=true;a.gameOverSplashUntil=SDL_GetTicks()+5000;}updateZoomAnimation(a);if(a.battle){if(a.placing)drawPlacement(r,a);else board(r,a);}else menu(r,a);
 if(a.confirmExit){roundRect(r,220,190,520,160,14,{5,24,43,248});outline(r,220,190,520,160,{0,180,214,255});text(r,270,218,"ВЫЙТИ В ГЛАВНОЕ МЕНЮ?",22,TEXT,true);text(r,270,264,"× — ДА     ○ — ОТМЕНА",16,CYAN,true);}
 SDL_RenderPresent(r);SDL_Delay(16);}if(c)SDL_GameControllerClose(c);for(auto&i:cache)SDL_DestroyTexture(i.second);if(backgroundTexture)SDL_DestroyTexture(backgroundTexture);SDL_DestroyRenderer(r);SDL_DestroyWindow(w);TTF_CloseFont(font);TTF_CloseFont(fontBold);TTF_Quit();if(a.socket){a.socket->disconnect();a.socket.reset();}naval_audio::shutdown();naval_net::shutdown();savedSettings.volume=a.volume;savedSettings.language=a.language;savedSettings.offlineNickname=a.offlineNickname;savedSettings.sessionCookie=a.sessionCookie;naval_storage::save(savedSettings);SDL_Quit();return 0;}
