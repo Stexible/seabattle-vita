@@ -639,6 +639,7 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
 }
 void battleFooter(SDL_Renderer*r,const App&a){
  rect(r,0,505,W,39,{2,8,19,235}); line(r,0,505,W,505,{15,62,86,255});
+ if(a.gameOverSplashStarted&&SDL_GetTicks()<a.gameOverSplashUntil){text(r,370,516,"РЕЗУЛЬТАТ МАТЧА...",13,CYAN,true);return;}
  const auto&m=*a.match; const bool turn=m.playerTurn()&&!m.over();
  const bool air=(m.playerAirstrikeUnlocked(1)&&!m.playerAirstrikeUsed(1))||(m.playerAirstrikeUnlocked(2)&&!m.playerAirstrikeUsed(2));
  const bool radar=m.playerRadarUnlocked()&&!m.playerRadarUsed();
@@ -745,6 +746,7 @@ void playerFire(App&a){
 }
 void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){
  if(a.battle&&a.match&&a.match->over()){
+  if(a.gameOverSplashStarted&&SDL_GetTicks()<a.gameOverSplashUntil)return;
   if(b==SDL_CONTROLLER_BUTTON_A){
    if(a.networkGame){
     if(a.socket){std::string ignored;a.socket->emit("leave_room","{}",ignored);a.socket->disconnect();a.socket.reset();}
