@@ -21,7 +21,8 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Ships are placed straight, in bounds, and may not touch diagonally or orthogonally.
 - Player and AI turns, hit/miss tracking, sunk ships, and win/loss detection.
 - AI hunts around successful hits and otherwise searches using a checkerboard pattern.
-- D-pad / left stick moves the target; × fires; □ selects an airstrike; △ activates radar; ○ enters mine placement. START opens a confirmation before returning to the menu.
+- Main menu has nested AI, multiplayer and settings pages. AI offers classic 10x10 and extended 15x15; multiplayer entries are placeholders until the network clients are implemented. Settings include master volume and the currently available Russian language.
+- D-pad / left stick moves the target; × fires; □ selects an airstrike; △ activates radar; ○ enters mine placement. Mine placement automatically focuses the player field and selects a legal cell. START opens a confirmation before returning to the menu.
 - Hold L to zoom your own field; hold R to zoom the opponent field. Releasing restores the default layout. Zoom transitions take 75 ms; the enlarged field is drawn above the reduced field.
 - Shooting into fog disperses it and consumes the turn. The cell is then available to target again on a later turn, matching the browser game.
 - Rear touch panel is disabled to prevent accidental input; front touchscreen remains active.
@@ -30,7 +31,7 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Sinking a 3-cell ship awards a mine. The player can place it on an empty cell of their own field (R to zoom the field, then Cross; front touchscreen also works). The AI places its own mines automatically. Triggering a mine transfers the turn to its owner and grants three bonus turns; a missed shot consumes one bonus turn.
 - Player radar and both airstrikes are available with the original unlock and turn rules. AI-side radar and airstrike decisions are not yet ported; the AI currently uses ordinary targeting and automatic mines.
 - Front touchscreen can place a ship or select a target cell.
-- Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback. Battle sounds are panned 75% toward the field where the shot occurs.
+- Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback restricted to the field being attacked. Battle sounds are panned 75% toward the field where the shot occurs; master volume is adjustable in settings and defaults louder.
 
 This milestone is a playable local core, not yet full parity with the browser game. Extended-mode fog, mines, radar and airstrikes are implemented in the native model and Vita battle UI. Accounts, online rooms, chat and leaderboard are still pending.
 
