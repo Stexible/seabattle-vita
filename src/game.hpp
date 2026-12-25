@@ -234,7 +234,10 @@ public:
         if (result.fogAbsorbed) enemy_.fired.insert(key(cell));
         if (result.mineTriggered) playerMineBonusTurns_+=3;
         if (result.gameOver) { over_=true; playerWon_=false; }
-        playerTurn_=!result.hit;
+        if (result.hit) playerTurn_=false;
+        else if (result.mineTriggered) playerTurn_=true;
+        else if (aiMineBonusTurns_>0) { --aiMineBonusTurns_; playerTurn_=false; }
+        else playerTurn_=true;
         return result;
     }
     void networkApplyPlayerShot(Cell cell,bool hit,bool sunk,
@@ -248,6 +251,7 @@ public:
         } else if (mineTriggered) {
             enemy_.craters.insert(k);
             enemy_.cells[cell.row][cell.col]=3;
+            aiMineBonusTurns_+=3;
             playerTurn_=false;
         } else if (hit) {
             enemy_.cells[cell.row][cell.col]=2;
@@ -332,7 +336,9 @@ public:
         result.valid=true;result.anyHit=anyHit;
         result.gameOver=std::all_of(player_.ships.begin(),player_.ships.end(),[](const Ship&ship){return ship.sunk;});
         if(result.gameOver){over_=true;playerWon_=false;}
-        playerTurn_=!anyHit;
+        if(anyHit)playerTurn_=false;
+        else if(aiMineBonusTurns_>0){--aiMineBonusTurns_;playerTurn_=false;}
+        else playerTurn_=true;
         return result;
     }
     bool playerPlacementComplete() const { return placementSizes_.empty(); }
