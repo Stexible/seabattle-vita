@@ -438,12 +438,12 @@ void playerFire(App&a){
   a.fxSunk=std::any_of(result.cells.begin(),result.cells.end(),[](const naval::AirstrikeCellResult&cell){return cell.sunk;});
   a.fxStarted=SDL_GetTicks();a.activeAirstrike=0;
   naval_audio::play(result.gameOver?naval_audio::Sound::Win:(a.fxSunk?naval_audio::Sound::Sunk:(result.anyHit?naval_audio::Sound::Hit:naval_audio::Sound::Miss)),0.75f);
-  if(!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+500;
+  if(!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+1000;
   return;
  }
  auto result=a.match->playerShoot({a.row,a.col});
  if(result.valid){a.fxRow=a.row;a.fxCol=a.col;a.fxOnEnemy=true;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Win:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))),0.75f);}
- if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+500;
+ if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+1000;
 }
 void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle&&a.menuPage==4){
  if(a.authMode==2){if(b==SDL_CONTROLLER_BUTTON_X||b==SDL_CONTROLLER_BUTTON_A)submitAuth(a);else if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}
