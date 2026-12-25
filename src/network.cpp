@@ -6,6 +6,7 @@
 #include <psp2/sysmodule.h>
 
 #include <cerrno>
+#include <fcntl.h>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
