@@ -43,7 +43,7 @@ struct App {
     int moveDx=0, moveDy=0;
     bool moveRepeating=false, analogActive=false;
     int fxRow=-1, fxCol=-1; bool fxOnEnemy=false, fxHit=false, fxSunk=false; Uint32 fxStarted=0;
-    int activeAirstrike=0; bool placingMineMode=false; std::vector<naval::RadarCell> radarCells; Uint32 radarExpires=0;
+    int activeAirstrike=0, pendingAirstrike=0; bool placingMineMode=false; std::vector<naval::RadarCell> radarCells; Uint32 radarExpires=0;
     std::unique_ptr<naval::Match> match;
     std::string notice, battleLog;
 };
@@ -292,6 +292,8 @@ void processNetworkEvents(App&a){
     v.hit=jsonBoolField(item,"hit");v.sunk=jsonBoolField(item,"sunk");v.shipSize=jsonIntField(item,"shipSize");
     v.sunkId=jsonStringField(item,"sunkId");v.sunkCells=jsonCellPairs(item,"sunkCells");results.push_back(v);
    }
+   if(a.pendingAirstrike)a.match->networkUseAirstrike(a.pendingAirstrike);
+   a.pendingAirstrike=0;
    a.match->networkApplyAirstrikeResults(results);a.battleLog="Авиаудар выполнен";
   }else if(e.name=="radar_result"&&a.match){
    a.networkActionPending=false;
@@ -304,7 +306,7 @@ void processNetworkEvents(App&a){
   }else if((e.name=="opponent_left"||e.name=="opponent_surrendered")&&!a.match){
    a.networkStatus="СОПЕРНИК ОТКЛЮЧИЛСЯ";
   }else if(e.name=="error_msg"){
-   a.networkActionPending=false;
+   a.networkActionPending=false;a.pendingAirstrike=0;
    a.notice=j.size()>1&&j.front()=='"'?j.substr(1,j.size()-2):j;
   }else if(e.name=="transport_error"||e.name=="connect_error"){
    a.networkActionPending=false;
@@ -621,17 +623,20 @@ void playerFire(App&a){
   if(!a.socket||!a.socket->connected()){a.notice="СОЕДИНЕНИЕ С СЕРВЕРОМ ПОТЕРЯНО";return;}
   std::string error;
   if(a.activeAirstrike){
-   const int which=a.activeAirstrike;if(!a.match->networkCanAirstrike({a.row,a.col})){a.notice="В ЗОНЕ АВИАУДАРА ЕСТЬ УЖЕ ОБСТРЕЛЯННЫЕ КЛЕТКИ";a.activeAirstrike=0;return;}std::string cells="[";
+   const int which=a.activeAirstrike;
+   if(!a.match->networkCanAirstrike({a.row,a.col})){a.notice="В ЗОНЕ АВИАУДАРА ЕСТЬ УЖЕ ОБСТРЕЛЯННЫЕ КЛЕТКИ";a.battleLog="Выберите другой центр авиаудара";return;}
+   if(!a.match->playerAirstrikeUnlocked(which)||a.match->playerAirstrikeUsed(which)){a.notice="АВИАУДАР УЖЕ ИСПОЛЬЗОВАН ИЛИ НЕДОСТУПЕН";a.activeAirstrike=0;return;}
+   std::string cells="[";
    bool first=true;
    for(int dr=-1;dr<=1;++dr)for(int dc=-1;dc<=1;++dc){
     naval::Cell c{a.row+dr,a.col+dc};if(c.row<0||c.col<0||c.row>=a.boardSize||c.col>=a.boardSize)continue;
     if(!first)cells+=",";first=false;cells+="{\"r\":"+std::to_string(c.row)+",\"c\":"+std::to_string(c.col)+"}";
    }
    cells+="]";
-   if(!a.match->networkUseAirstrike(which)){a.notice="АВИАУДАР НЕДОСТУПЕН";a.activeAirstrike=0;return;}
    const std::string payload="{\"whichStrike\":\"airstrike"+std::to_string(which)+"\",\"cells\":"+cells+"}";
-   if(!a.socket->emit("player_airstrike",payload,error))a.notice="ОШИБКА АВИАУДАРА: "+error;else a.networkActionPending=true;
-   a.activeAirstrike=0;return;
+   if(!a.socket->emit("player_airstrike",payload,error))a.notice="ОШИБКА АВИАУДАРА: "+error;
+   else {a.networkActionPending=true;a.pendingAirstrike=which;a.activeAirstrike=0;a.battleLog="Авиаудар отправлен серверу";}
+   return;
   }
   const std::string payload="{\"r\":"+std::to_string(a.row)+",\"c\":"+std::to_string(a.col)+"}";
   if(a.match->enemyHasShot({a.row,a.col})){a.notice="ЭТА КЛЕТКА УЖЕ ОБСТРЕЛЯНА";return;}
