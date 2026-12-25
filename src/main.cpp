@@ -16,6 +16,7 @@ constexpr int W=960,H=544;
 constexpr SDL_Color PANEL{8,25,48,255}, CYAN{0,212,255,255}, TEXT{222,240,250,255}, MUTED{105,143,170,255};
 struct App {
     bool running=true, battle=false, placing=false, placementHorizontal=true, confirmExit=false;
+    int menuPage=0, volume=80;
     bool leftShoulderHeld=false, rightShoulderHeld=false;
     int menu=0, row=7, col=7, boardSize=10, zoomField=0;
     float zoomBlend=0.0f, zoomFrom=0.0f, zoomTarget=0.0f;
@@ -41,7 +42,7 @@ void text(SDL_Renderer*r,int x,int y,const std::string&s,int size,SDL_Color c,bo
 void background(SDL_Renderer*r){for(int y=0;y<H;y+=4){float k=static_cast<float>(y)/H;rect(r,0,y,W,4,{static_cast<Uint8>(3+2*k),static_cast<Uint8>(12+8*k),static_cast<Uint8>(27+19*k),255});}for(int i=0;i<8;++i)line(r,0,330+i*27,W,288+i*27,{8,39,63,100});circle(r,790,90,115,{4,24,47,255});circle(r,790,90,112,{5,19,39,255});circle(r,790,90,109,{4,17,35,255});for(int i=0;i<5;++i)line(r,0,4+i,W,4+i,{0,static_cast<Uint8>(90+i*8),static_cast<Uint8>(125+i*8),255});}
 void panel(SDL_Renderer*r,int x,int y,int w,int h){roundRect(r,x+2,y+5,w,h,13,{1,7,17,180});roundRect(r,x,y,w,h,13,PANEL);outline(r,x,y,w,h,{20,73,101,255});line(r,x+16,y+1,x+w-16,y+1,{26,110,139,255});}
 void accent(SDL_Renderer*r,int x,int y,int w){roundRect(r,x,y,w,3,1,{0,118,157,255});roundRect(r,x,y,w/3,3,1,CYAN);}
-void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,15,MUTED,true);text(r,700,516,rr,15,{145,188,207,255},true);}
+void footer(SDL_Renderer*r,const char*l,const char*rr){rect(r,0,505,W,39,{2,8,19,255});line(r,0,505,W,505,{15,62,86,255});text(r,34,516,l,14,MUTED,true);SDL_Texture*t=getText(r,rr,true,{145,188,207,255});if(t){int w=0,h=0;SDL_QueryTexture(t,nullptr,nullptr,&w,&h);SDL_Rect d{W-28-w,516,w,h};SDL_RenderCopy(r,t,nullptr,&d);}}
 void startMatch(App&a,int size){try{a.zoomField=0;a.zoomBlend=0.0f;a.zoomFrom=0.0f;a.zoomTarget=0.0f;a.zoomStarted=SDL_GetTicks();a.activeAirstrike=0;a.radarCells.clear();a.radarExpires=0;a.match=std::make_unique<naval::Match>(size,true);a.boardSize=size;a.row=size/2;a.col=size/2;a.battle=true;a.placing=true;a.placementHorizontal=true;a.notice.clear();a.nextAi=0;}catch(const std::exception&e){a.notice=std::string("ОШИБКА СОЗДАНИЯ ИГРЫ: ")+e.what();a.battle=false;a.placing=false;}}
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog=false,bool mine=false,bool crater=false,bool radar=false,bool radarShip=false);
 void finishPlacement(App&a){if(!a.match||!a.match->playerPlacementComplete())return;a.placing=false;a.nextAi=SDL_GetTicks()+500;naval_audio::play(naval_audio::Sound::Sunk,-0.75f);}
@@ -61,7 +62,37 @@ void drawPlacement(SDL_Renderer*r,const App&a){
  text(r,ox+170,oy+n*cell+14,a.placementHorizontal?"ГОРИЗОНТАЛЬНО":"ВЕРТИКАЛЬНО",11,CYAN,true);
  footer(r,"СТРЕЛКИ — ДВИЖЕНИЕ   × — ПОСТАВИТЬ   △ — ПОВОРОТ","□ — АВТОРАССТАНОВКА");
 }
-void menu(SDL_Renderer*r,const App&a){background(r);text(r,58,42,"МОРСКОЙ БОЙ",37,TEXT,true);text(r,61,87,"МОРСКОЙ БОЙ  /  ВЕРСИЯ ДЛЯ VITA",13,{66,190,216,255},true);accent(r,60,119,340);text(r,61,151,"ГЛАВНОЕ МЕНЮ",14,MUTED,true);const std::array<std::string,4> names{"ЛОКАЛЬНАЯ ИГРА  /  КЛАССИКА 10×10","ЛОКАЛЬНАЯ ИГРА  /  РАСШИРЕННАЯ 15×15","ИГРА ПО СЕТИ","ТАБЛИЦА РЕЗУЛЬТАТОВ"};const std::array<std::string,4> desc{"Классический флот и правила оригинала","Большой флот и поле 15×15","Сетевой режим будет добавлен позже","Подключение аккаунта и результатов позже"};for(int i=0;i<4;++i){int y=185+i*70;bool sel=i==a.menu;roundRect(r,57,y,440,57,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,57,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,57,2,CYAN);circle(r,88,y+28,5,CYAN);}else circle(r,88,y+28,4,{41,91,115,255});text(r,110,y+6,names[i],15,sel?TEXT:SDL_Color{150,181,198,255},true);text(r,110,y+32,desc[i],11,sel?SDL_Color{135,205,220,255}:MUTED);text(r,458,y+17,"0"+std::to_string(i+1),13,sel?CYAN:MUTED,true);}panel(r,548,155,354,282);text(r,578,184,"СОСТОЯНИЕ ФЛОТА",14,{80,190,214,255},true);text(r,578,222,"ГОТОВ К БОЮ",20,TEXT,true);accent(r,578,258,294);const std::array<std::string,3> info{"КЛАССИКА  /  10 × 10","РАСШИРЕННЫЙ  /  15 × 15","ЛОКАЛЬНЫЙ ПРОТИВНИК  /  ВКЛЮЧЁН"};for(int i=0;i<3;++i){circle(r,587,296+i*38,4,i==0?CYAN:SDL_Color{40,111,139,255});text(r,603,287+i*38,info[i],13,{171,203,218,255},true);}roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"ИГРОВАЯ МОДЕЛЬ  /  В РАЗРАБОТКЕ",9,{94,205,220,255},true);if(!a.notice.empty())text(r,58,475,a.notice,11,{255,150,115,255},true);footer(r,"СТРЕЛКИ — ВЫБОР     × — ПОДТВЕРДИТЬ","○  ВЫХОД");}
+void menu(SDL_Renderer*r,const App&a){
+ background(r);text(r,58,42,"МОРСКОЙ БОЙ",37,TEXT,true);text(r,61,87,"МОРСКОЙ БОЙ  /  ВЕРСИЯ ДЛЯ VITA",13,{66,190,216,255},true);accent(r,60,119,340);
+ const std::array<std::string,4> mainNames{"ПРОТИВ ИИ","МУЛЬТИПЛЕЕР","НАСТРОЙКИ","ВЫХОД"};
+ const std::array<std::string,3> aiNames{"КЛАССИЧЕСКИЙ 10 × 10","РАСШИРЕННЫЙ 15 × 15","НАЗАД"};
+ const std::array<std::string,3> multiNames{"ИНТЕРНЕТ","ЛОКАЛЬНАЯ ИГРА","НАЗАД"};
+ const std::array<std::string,3> settingsNames{"ГРОМКОСТЬ","ЯЗЫК","НАЗАД"};
+ const std::string* names=nullptr;int count=0;const char* heading="ГЛАВНОЕ МЕНЮ";
+ if(a.menuPage==0){names=mainNames.data();count=4;}
+ else if(a.menuPage==1){names=aiNames.data();count=3;heading="ПРОТИВ ИИ";}
+ else if(a.menuPage==2){names=multiNames.data();count=3;heading="МУЛЬТИПЛЕЕР";}
+ else {names=settingsNames.data();count=3;heading="НАСТРОЙКИ";}
+ text(r,61,151,heading,14,MUTED,true);
+ for(int i=0;i<count;++i){int y=183+i*72;bool sel=i==a.menu;roundRect(r,57,y,440,59,9,sel?SDL_Color{8,65,88,255}:SDL_Color{6,24,44,255});outline(r,57,y,440,59,sel?SDL_Color{0,180,214,255}:SDL_Color{17,53,76,255});if(sel){roundRect(r,57,y,5,59,2,CYAN);circle(r,88,y+29,5,CYAN);}else circle(r,88,y+29,4,{41,91,115,255});text(r,110,y+17,names[i],16,sel?TEXT:SDL_Color{150,181,198,255},true);text(r,458,y+19,"0"+std::to_string(i+1),12,sel?CYAN:MUTED,true);}
+ if(a.menuPage==3){roundRect(r,112,183+72+24,300,12,5,{5,18,32,255});roundRect(r,112,183+72+24,300*a.volume/100,12,5,CYAN);circle(r,112+300*a.volume/100,183+72+30,9,TEXT);text(r,420,183+72+19,std::to_string(a.volume)+"%",13,CYAN,true);text(r,110,183+144+17,"РУССКИЙ",15,a.menu==1?TEXT:MUTED,true);text(r,110,183+144+39,"Другие языки появятся позже",10,MUTED);}
+ panel(r,548,155,354,282);text(r,578,184,"СОСТОЯНИЕ ИГРОКА",14,{80,190,214,255},true);text(r,578,216,"ГОТОВ К БОЮ",20,TEXT,true);accent(r,578,250,294);
+ text(r,578,268,"АККАУНТ",10,MUTED,true);text(r,660,266,"ГОСТЬ  /  НЕ ВОЙДЕН",12,TEXT,true);
+ circle(r,585,307,5,{235,75,75,255});text(r,600,299,"ИНТЕРНЕТ-СЕРВЕРЫ: НЕТ СВЯЗИ",11,{185,205,216,255},true);
+ circle(r,585,340,5,{235,75,75,255});text(r,600,332,"ЛОКАЛЬНЫЙ СЕРВЕР: НЕ ЗАПУЩЕН",11,{185,205,216,255},true);
+ text(r,578,371,"ПОЗИЦИЯ В РЕЙТИНГЕ",10,MUTED,true);text(r,760,368,"—",16,TEXT,true);
+ roundRect(r,578,395,294,25,6,{7,51,69,255});text(r,591,400,"СЕТЕВОЕ ПОДКЛЮЧЕНИЕ ЕЩЁ НЕ ГОТОВО",9,{94,205,220,255},true);
+ if(!a.notice.empty())text(r,58,475,a.notice,11,{255,150,115,255},true);
+ footer(r,a.menuPage==3?"← / →  ИЗМЕНИТЬ   ×  ВЫБРАТЬ":"↑ / ↓  ВЫБОР   ×  ПОДТВЕРДИТЬ",a.menuPage==0?"○  ВЫХОД":"○  НАЗАД");
+}
+void menuMove(App&a,int delta){int count=a.menuPage==0?4:3;a.menu=(a.menu+delta+count)%count;}
+void menuBack(App&a){if(a.menuPage==0){a.running=false;return;}a.menuPage=0;a.menu=1;a.notice.clear();}
+void menuConfirm(App&a){
+ if(a.menuPage==0){if(a.menu==0){a.menuPage=1;a.menu=0;}else if(a.menu==1){a.menuPage=2;a.menu=0;}else if(a.menu==2){a.menuPage=3;a.menu=0;}else a.running=false;return;}
+ if(a.menuPage==1){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else menuBack(a);return;}
+ if(a.menuPage==2){a.notice=a.menu==0?"ИНТЕРНЕТ-МУЛЬТИПЛЕЕР БУДЕТ ДОБАВЛЕН ПОСЛЕ СЕТЕВОГО КЛИЕНТА":"ЛОКАЛЬНЫЙ СЕРВЕР ЕЩЁ НЕ РЕАЛИЗОВАН";if(a.menu==2)menuBack(a);return;}
+ if(a.menuPage==3){if(a.menu==1)a.notice="ДОСТУПЕН ПОКА ТОЛЬКО РУССКИЙ ЯЗЫК";else if(a.menu==2)menuBack(a);}
+}
 SDL_Color cellFill(int value,bool own){if(value==1&&own)return {18,76,112,255};if(value==2)return {125,48,45,255};if(value==3)return {8,38,61,255};if(value==4)return {150,91,37,255};return {8,38,61,255};}
 void drawCell(SDL_Renderer*r,int x,int y,int cell,int value,bool own,bool selected,bool reveal,bool fog,bool mine,bool crater,bool radar,bool radarShip){SDL_Color fill=cellFill(value,own);if(fog&&!own)fill={54,62,101,255};if(value==1&&!own&&!reveal&&!fog)fill={8,38,61,255};roundRect(r,x+1,y+1,cell-2,cell-2,cell>=24?4:2,fill);outline(r,x+1,y+1,cell-2,cell-2,radar?SDL_Color{255,210,92,255}:(fog?SDL_Color{132,137,202,255}:(selected?CYAN:(value==1&&own?SDL_Color{24,135,169,255}:SDL_Color{17,67,91,255}))));if(value==1&&own){roundRect(r,x+cell/4,y+cell/4,cell/2,cell/2,2,{48,155,183,255});circle(r,x+cell/2,y+cell/2,cell>=24?2:1,{166,235,242,255});}else if(!fog&&(value==2||value==4)){circle(r,x+cell/2,y+cell/2,cell>=24?5:3,value==4?SDL_Color{255,207,117,255}:SDL_Color{255,117,105,255});}else if(!fog&&value==3){line(r,x+cell/3,y+cell/3,x+cell*2/3,y+cell*2/3,{80,155,181,255});line(r,x+cell*2/3,y+cell/3,x+cell/3,y+cell*2/3,{80,155,181,255});}if(fog){line(r,x+cell/4,y+cell/3,x+cell*3/4,y+cell/3,{132,137,202,180});line(r,x+cell/3,y+cell*2/3,x+cell*2/3,y+cell*2/3,{132,137,202,180});}if(mine){circle(r,x+cell/2,y+cell/2,cell>=24?6:4,{255,190,76,255});line(r,x+cell/2,y+cell/2-5,x+cell/2,y+cell/2+5,{70,42,12,255});line(r,x+cell/2-5,y+cell/2,x+cell/2+5,y+cell/2,{70,42,12,255});}if(crater){circle(r,x+cell/2,y+cell/2,cell>=24?6:4,{67,77,89,255});line(r,x+cell/2-4,y+cell/2-4,x+cell/2+4,y+cell/2+4,{176,188,197,255});line(r,x+cell/2+4,y+cell/2-4,x+cell/2-4,y+cell/2+4,{176,188,197,255});}if(radar){circle(r,x+cell/2,y+cell/2,cell>=24?7:5,radarShip?SDL_Color{255,90,75,255}:SDL_Color{255,221,105,255});if(radarShip)circle(r,x+cell/2,y+cell/2,cell>=24?3:2,{255,245,225,255});}}
 bool radarInfo(const App&a,naval::Cell cell,bool&ship);
@@ -112,7 +143,7 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
   text(r,x-(cell>=24?23:(cell>=18?15:10)),y+row*cell+(cell>=24?8:(cell>=18?5:2)),std::to_string(row+1),labelSize,MUTED,true);
   for(int col=0;col<n;++col){
    const int px=x+col*cell,py=y+row*cell;
-   bool selected=!own&&row==a.row&&col==a.col&&!m.over()&&m.playerTurn();
+   bool selected=(a.placingMineMode?own:!own)&&row==a.row&&col==a.col&&!m.over()&&m.playerTurn();
    if(!own&&a.activeAirstrike&&std::abs(row-a.row)<=1&&std::abs(col-a.col)<=1)selected=true;
    bool radarShip=false;const bool radar=!own&&radarInfo(a,{row,col},radarShip);
    drawCell(r,px,py,cell,b.cells[row][col],own,selected,!own&&m.over()&&!m.playerWon(),
@@ -121,8 +152,7 @@ void drawField(SDL_Renderer*r,const App&a,bool own){
     own?m.playerCrater({row,col}):m.enemyCrater({row,col}),radar,radarShip);
   }
  }
- if(own&&m.playerMinesAvailable()>0&&focused)
-  text(r,x,y+extent+5,"МИНЫ: "+std::to_string(m.playerMinesAvailable()),labelSize,{255,190,76,255},true);
+ if(own&&m.extended()) text(r,x,y+extent+5,"МИНЫ: "+std::to_string(m.playerMinesAvailable()),labelSize,{255,190,76,255},true);
 }
 void board(SDL_Renderer*r,const App&a){
  background(r);if(!a.match)return;const auto&m=*a.match;
@@ -136,19 +166,20 @@ void board(SDL_Renderer*r,const App&a){
  else if(a.zoomBlend>0.0f){drawField(r,a,true);drawField(r,a,false);}
  else {drawField(r,a,true);drawField(r,a,false);}
  if(a.fxRow>=0&&SDL_GetTicks()-a.fxStarted<520){
-  const FieldView v=fieldView(a,a.fxOnEnemy);const int cell=std::max(8,static_cast<int>(std::lround(v.cell)));
+  const FieldView v=fieldView(a,!a.fxOnEnemy);const int cell=std::max(8,static_cast<int>(std::lround(v.cell)));
   Uint32 age=SDL_GetTicks()-a.fxStarted;int cx=static_cast<int>(v.x)+a.fxCol*cell+cell/2,cy=static_cast<int>(v.y)+a.fxRow*cell+cell/2;
+  SDL_Rect clip{static_cast<int>(v.x),static_cast<int>(v.y),a.boardSize*cell,a.boardSize*cell};SDL_RenderSetClipRect(r,&clip);
   SDL_Color glow=a.fxSunk?SDL_Color{255,194,88,230}:(a.fxHit?SDL_Color{255,104,72,220}:SDL_Color{70,205,235,210});
-  for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}}
+  for(int ring=0;ring<3;++ring){int rad=static_cast<int>((age/520.0)*18)+ring*5;if(rad<2)rad=2;color(r,glow);for(int deg=0;deg<360;deg+=8){double q=deg*3.141592653589793/180.0;SDL_RenderDrawPoint(r,cx+static_cast<int>(std::cos(q)*rad),cy+static_cast<int>(std::sin(q)*rad));}SDL_RenderSetClipRect(r,nullptr);}
  }
- footer(r,m.over()?"×  ПОВТОРИТЬ     START  ВЫХОД":(a.placingMineMode?"×  ОГОНЬ  /  ○  МИНЫ":"×  ОГОНЬ  /  □  АВИАУДАР  /  △  РАДАР  /  ○  МИНЫ"),"L  МОЁ ПОЛЕ   /   R  ПОЛЕ ВРАГА");
+ footer(r,m.over()?"×  ПОВТОРИТЬ     START  ВЫХОД":(a.placingMineMode?"×  ОГОНЬ  /  ○  МИНЫ":"×  ОГОНЬ  /  □  АВИАУДАР  /  △  РАДАР  /  ○  МИНЫ"),"L  МОЁ ПОЛЕ   /   R  ВРАГ");
 }
 bool radarInfo(const App&a,naval::Cell cell,bool&ship){
  if(SDL_GetTicks()>=a.radarExpires)return false;
  for(const auto&scan:a.radarCells)if(scan.cell.row==cell.row&&scan.cell.col==cell.col){ship=scan.ship;return true;}
  return false;
 }
-void move(App&a,int dx,int dy){if(a.battle&&a.match){int n=a.match->size();a.col=std::clamp(a.col+dx,0,n-1);a.row=std::clamp(a.row+dy,0,n-1);}else if(!a.battle){if(dy<0)a.menu=(a.menu+3)%4;else if(dy>0)a.menu=(a.menu+1)%4;}}
+void move(App&a,int dx,int dy){if(a.battle&&a.match){int n=a.match->size();a.col=std::clamp(a.col+dx,0,n-1);a.row=std::clamp(a.row+dy,0,n-1);}else if(!a.battle){if(dy<0)menuMove(a,-1);else if(dy>0)menuMove(a,1);else if(a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume+(dx>0?5:-5),0,100);}}
 void setMoveDirection(App&a,int dx,int dy,bool immediate){if(dx==a.moveDx&&dy==a.moveDy)return;a.moveDx=dx;a.moveDy=dy;a.moveRepeating=false;if(dx||dy){if(immediate)move(a,dx,dy);a.nextMove=SDL_GetTicks()+230;}}
 void updateMovement(App&a){if((!a.moveDx&&!a.moveDy)||SDL_GetTicks()<a.nextMove)return;move(a,a.moveDx,a.moveDy);a.moveRepeating=true;a.nextMove=SDL_GetTicks()+92;}
 void playerFire(App&a){
@@ -167,7 +198,7 @@ void playerFire(App&a){
  if(result.valid){a.fxRow=a.row;a.fxCol=a.col;a.fxOnEnemy=true;a.fxHit=result.hit;a.fxSunk=result.sunk;a.fxStarted=SDL_GetTicks();naval_audio::play(result.gameOver?naval_audio::Sound::Win:(result.mineTriggered?naval_audio::Sound::Mine:(result.sunk?naval_audio::Sound::Sunk:(result.hit?naval_audio::Sound::Hit:naval_audio::Sound::Miss))),0.75f);}
  if(result.valid&&!a.match->over()&&!a.match->playerTurn())a.nextAi=SDL_GetTicks()+500;
 }
-void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)a.menu=(a.menu+3)%4;if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)a.menu=(a.menu+1)%4;if(b==SDL_CONTROLLER_BUTTON_A){if(a.menu==0)startMatch(a,10);else if(a.menu==1)startMatch(a,15);else a.notice=a.menu==2?"СЕТЕВОЙ РЕЖИМ БУДЕТ ИСПОЛЬЗОВАТЬ СЕРВЕР SEABATTLE":"ТАБЛИЦА РЕЗУЛЬТАТОВ ТРЕБУЕТ ПОДКЛЮЧЕНИЯ АККАУНТА";}if(b==SDL_CONTROLLER_BUTTON_B)a.running=false;return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.leftShoulderHeld=true;refreshHeldZoom(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.rightShoulderHeld=true;refreshHeldZoom(a);return;}
+void button(App&a,SDL_Renderer*r,SDL_GameControllerButton b){if(a.confirmExit){if(b==SDL_CONTROLLER_BUTTON_A){a.confirmExit=false;a.battle=false;a.placing=false;a.placingMineMode=false;a.match.reset();a.leftShoulderHeld=false;a.rightShoulderHeld=false;setZoom(a,0);}else if(b==SDL_CONTROLLER_BUTTON_B||b==SDL_CONTROLLER_BUTTON_START)a.confirmExit=false;return;}if(a.battle&&b==SDL_CONTROLLER_BUTTON_START){a.confirmExit=true;return;}if(!a.battle){if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)menuMove(a,-1);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)menuMove(a,1);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT&&a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume-5,0,100);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT&&a.menuPage==3&&a.menu==0)a.volume=std::clamp(a.volume+5,0,100);if(b==SDL_CONTROLLER_BUTTON_A)menuConfirm(a);if(b==SDL_CONTROLLER_BUTTON_B)menuBack(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_LEFTSHOULDER){a.leftShoulderHeld=true;refreshHeldZoom(a);return;}if(!a.placing&&b==SDL_CONTROLLER_BUTTON_RIGHTSHOULDER){a.rightShoulderHeld=true;refreshHeldZoom(a);return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_Y){const auto scan=a.match->usePlayerRadar();if(scan.valid){a.radarCells=scan.cells;a.radarExpires=SDL_GetTicks()+8000;a.notice="РАДАР АКТИВЕН / 8 СЕКУНД";}else a.notice="РАДАР НЕДОСТУПЕН ИЛИ УЖЕ ИСПОЛЬЗОВАН";return;}
 if(!a.placing&&b==SDL_CONTROLLER_BUTTON_X){if(a.activeAirstrike==0){if(a.match->playerAirstrikeUnlocked(1)&&!a.match->playerAirstrikeUsed(1))a.activeAirstrike=1;else if(a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;}else if(a.activeAirstrike==1&&a.match->playerAirstrikeUnlocked(2)&&!a.match->playerAirstrikeUsed(2))a.activeAirstrike=2;else a.activeAirstrike=0;a.notice=a.activeAirstrike?"АВИАУДАР "+std::to_string(a.activeAirstrike)+" / ВЫБЕРИТЕ ЦЕНТР":"АВИАУДАР ОТМЕНЁН";return;}
 if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_DOWN)setMoveDirection(a,0,1,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_LEFT)setMoveDirection(a,-1,0,true);if(b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT)setMoveDirection(a,1,0,true);if(a.placing&&a.match){if(b==SDL_CONTROLLER_BUTTON_Y)a.placementHorizontal=!a.placementHorizontal;if(b==SDL_CONTROLLER_BUTTON_A){if(a.match->placePlayerShip({a.row,a.col},a.placementHorizontal)){naval_audio::play(naval_audio::Sound::Hit,-0.75f);finishPlacement(a);}else{naval_audio::play(naval_audio::Sound::Miss,-0.75f);a.notice="НЕЛЬЗЯ ПОСТАВИТЬ КОРАБЛЬ В ЭТУ ПОЗИЦИЮ";}}if(b==SDL_CONTROLLER_BUTTON_X){try{a.match->autoPlaceRemainingPlayerShips();finishPlacement(a);}catch(const std::exception&e){a.notice=e.what();}}if(b==SDL_CONTROLLER_BUTTON_B){a.battle=false;a.placing=false;a.match.reset();}return;}if(b==SDL_CONTROLLER_BUTTON_A){if(a.match&&a.match->over())startMatch(a,a.boardSize);else if(a.placingMineMode&&a.zoomField==1&&a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine,-0.75f);if(a.match->playerMinesAvailable()==0){a.placingMineMode=false;refreshHeldZoom(a);}}else a.notice="НЕЛЬЗЯ УСТАНОВИТЬ МИНУ В ЭТУ КЛЕТКУ";}else if(a.zoomField!=1)playerFire(a);}if(b==SDL_CONTROLLER_BUTTON_B){if(a.match&&a.match->playerTurn()&&a.match->playerMinesAvailable()>0){a.placingMineMode=!a.placingMineMode;refreshHeldZoom(a);a.notice=a.placingMineMode?"ВЫБЕРИТЕ КЛЕТКУ НА СВОЁМ ПОЛЕ":"";}}
@@ -175,7 +206,7 @@ if(b==SDL_CONTROLLER_BUTTON_DPAD_UP)setMoveDirection(a,0,-1,true);if(b==SDL_CONT
 void touch(App&a,const SDL_TouchFingerEvent&t){
  int x=static_cast<int>(t.x*W),y=static_cast<int>(t.y*H);
  if(!a.battle){
-  if(x>=55&&x<=500&&y>=180&&y<=465){a.menu=std::clamp((y-185)/70,0,3);if(a.menu<2)startMatch(a,a.menu==0?10:15);}
+  if(x>=55&&x<=500&&y>=180&&y<183+(a.menuPage==0?4:3)*72){a.menu=std::clamp((y-183)/72,0,(a.menuPage==0?3:2));menuConfirm(a);}else if(a.menuPage==3&&a.menu==0&&x>=110&&x<=420&&y>=255&&y<=315)a.volume=std::clamp((x-112)*100/300,0,100);else if(x<500&&y>470)menuBack(a);
   return;
  }
  if(!a.match)return;
@@ -197,7 +228,7 @@ void touch(App&a,const SDL_TouchFingerEvent&t){
   a.col=std::clamp((x-ox)/cell,0,a.boardSize-1);a.row=std::clamp((y-oy)/cell,0,a.boardSize-1);
   if(own){
    if(a.placingMineMode&&a.match->playerMinesAvailable()>0){
-    if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine);if(a.match->playerMinesAvailable()==0){a.placingMineMode=false;refreshHeldZoom(a);}}
+    if(a.match->placePlayerMine({a.row,a.col})){naval_audio::play(naval_audio::Sound::Mine,-0.75f);if(a.match->playerMinesAvailable()==0){a.placingMineMode=false;refreshHeldZoom(a);}}
     else a.notice="НЕЛЬЗЯ УСТАНОВИТЬ МИНУ В ЭТУ КЛЕТКУ";
    }
   }else playerFire(a);
