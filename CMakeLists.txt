@@ -43,6 +43,32 @@ if(NOT SDL2_TTF_INCLUDE_DIR OR NOT SDL2_TTF_LIBRARY)
     message(FATAL_ERROR "VitaSDK SDL2_ttf headers or library were not found.")
 endif()
 
+find_path(CURL_INCLUDE_DIR curl/curl.h
+    PATHS "${VITASDK_TARGET_PREFIX}/include"
+    NO_DEFAULT_PATH
+)
+foreach(lib CURL_LIBRARY MBEDTLS_LIBRARY MBEDX509_LIBRARY MBEDCRYPTO_LIBRARY ZSTD_LIBRARY)
+    unset(${lib})
+endforeach()
+find_library(CURL_LIBRARY NAMES curl PATHS "${VITASDK_TARGET_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(MBEDTLS_LIBRARY NAMES mbedtls PATHS "${VITASDK_TARGET_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(MBEDX509_LIBRARY NAMES mbedx509 PATHS "${VITASDK_TARGET_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(MBEDCRYPTO_LIBRARY NAMES mbedcrypto PATHS "${VITASDK_TARGET_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(ZSTD_LIBRARY NAMES zstd PATHS "${VITASDK_TARGET_PREFIX}/lib" NO_DEFAULT_PATH)
+if(NOT CURL_INCLUDE_DIR OR NOT CURL_LIBRARY OR NOT MBEDTLS_LIBRARY OR NOT MBEDX509_LIBRARY OR NOT MBEDCRYPTO_LIBRARY OR NOT ZSTD_LIBRARY)
+    message(FATAL_ERROR "VitaSDK curl-mbedtls dependencies were not found. Install curl-mbedtls.")
+endif()
+
+set(VITA_CA_BUNDLE "${CMAKE_BINARY_DIR}/cacert.pem")
+file(DOWNLOAD "https://curl.se/ca/cacert.pem" "${VITA_CA_BUNDLE}"
+    TLS_VERIFY ON
+    STATUS VITA_CA_DOWNLOAD_STATUS
+)
+list(GET VITA_CA_DOWNLOAD_STATUS 0 VITA_CA_DOWNLOAD_CODE)
+if(NOT VITA_CA_DOWNLOAD_CODE EQUAL 0)
+    message(FATAL_ERROR "Could not download the Mozilla CA bundle for HTTPS: ${VITA_CA_DOWNLOAD_STATUS}")
+endif()
+
 find_file(VITA_FONT_FILE DejaVuSans.ttf
     PATHS /usr/share/fonts/truetype/dejavu
     NO_DEFAULT_PATH
@@ -54,9 +80,12 @@ endif()
 
 add_executable(navalstrike
     src/main.cpp
+    src/network.cpp
 )
 
-target_include_directories(navalstrike PRIVATE "${SDL2_TTF_INCLUDE_DIR}")
+target_include_directories(navalstrike PRIVATE "${SDL2_TTF_INCLUDE_DIR}" "${CURL_INCLUDE_DIR}")
+
+target_link_options(navalstrike PRIVATE "-Wl,--wrap=fcntl")
 
 target_compile_options(navalstrike PRIVATE
     -Wall
@@ -68,6 +97,14 @@ target_link_libraries(navalstrike PRIVATE
     SDL2::SDL2
     "${SDL2_TTF_LIBRARY}"
     SceTouch_stub
+    SceNet_stub
+    SceNetCtl_stub
+    SceSysmodule_stub
+    "${CURL_LIBRARY}"
+    "${MBEDTLS_LIBRARY}"
+    "${MBEDX509_LIBRARY}"
+    "${MBEDCRYPTO_LIBRARY}"
+    "${ZSTD_LIBRARY}"
     freetype
     harfbuzz
     png
@@ -80,5 +117,5 @@ vita_create_self(eboot.bin navalstrike)
 vita_create_vpk(NavalStrikeVita.vpk ${VITA_TITLEID} eboot.bin
     VERSION ${VITA_VERSION}
     NAME "${VITA_APP_NAME}"
-    FILE ${VITA_FONT_FILE} assets/DejaVuSans.ttf
+    FILE ${VITA_FONT_FILE} assets/DejaVuSans.ttf ${VITA_CA_BUNDLE} assets/cacert.pem
 )
