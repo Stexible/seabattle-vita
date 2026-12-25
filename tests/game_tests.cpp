@@ -10,18 +10,17 @@ static std::unique_ptr<naval::Match> matchWithClearShips(const std::vector<int>&
     for (int attempt = 0; attempt < 200; ++attempt) {
         auto candidate = std::make_unique<naval::Match>(15);
         const auto& board = enemyFleet ? candidate->enemyBoard() : candidate->playerBoard();
-        bool allFound = true;
-        for (const int wanted : sizes) {
-            bool found = false;
-            for (const auto& ship : board.ships) {
-                if (ship.size != wanted) continue;
-                bool clear = true;
-                for (const auto cell : ship.cells)
-                    clear = clear && !(enemyFleet ? candidate->enemyFog(cell) : candidate->playerFog(cell));
-                if (clear) { found = true; break; }
-            }
-            allFound = allFound && found;
+        std::map<int, int> needed, available;
+        for (const int wanted : sizes) ++needed[wanted];
+        for (const auto& ship : board.ships) {
+            bool clear = true;
+            for (const auto cell : ship.cells)
+                clear = clear && !(enemyFleet ? candidate->enemyFog(cell) : candidate->playerFog(cell));
+            if (clear) ++available[ship.size];
         }
+        bool allFound = true;
+        for (const auto& item : needed)
+            allFound = allFound && available[item.first] >= item.second;
         if (allFound) return candidate;
     }
     return nullptr;
