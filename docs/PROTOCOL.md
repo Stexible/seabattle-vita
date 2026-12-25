@@ -4,7 +4,14 @@ This document records the existing server contract for the Vita client. It is in
 
 ## Authentication and session
 
-Both internet multiplayer and LAN multiplayer require an authenticated player. Opening the Multiplayer menu while signed out must show the authentication gate before either mode can be entered. Internet accounts are registered on the existing SeaBattle server; the server accepts `username` as the player nickname and a password. Current registration validation: username 2–24 ASCII letters/digits/underscore; password 8–128 characters with at least one digit. LAN authentication is also required, but its identity/credential authority must be specified separately from the internet account service; do not silently make LAN depend on internet availability.
+Identity is split into two independent profiles:
+
+- Offline profile: a locally stored nickname, editable in Vita settings. It identifies the player in LAN games only and is never submitted to the global leaderboard. It must work without internet access or a SeaBattle account.
+- Online profile: an account on the existing SeaBattle server, used for internet multiplayer and the global leaderboard. Vita settings should expose sign-in, registration, account name/status, and sign-out independently of the offline nickname.
+
+Selecting Multiplayer first shows Internet and Local modes. Only selecting Internet while signed out opens the online authentication gate. Local LAN games use the offline nickname and do not require online login.
+
+The existing server registration accepts `username` as the online nickname and a password. Current registration validation: username 2–24 ASCII letters/digits/underscore; password 8–128 characters with at least one digit. Auth routes are `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, and `POST /api/auth/logout`. Successful login/registration establishes the `connect.sid` session cookie. The session is stored server-side in PostgreSQL and the cookie expires after 24 hours. Socket.IO connections require that authenticated session cookie; unauthenticated sockets are rejected. Vita client must preserve the cookie securely in RAM and send it on the Socket.IO handshake; do not store passwords in the VPK or persist them in plaintext.
 
 The server exposes:
 
