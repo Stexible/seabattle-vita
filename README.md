@@ -22,6 +22,8 @@ This is a standalone repository. It does not modify or replace the browser clien
 - Player and AI turns, hit/miss tracking, sunk ships, and win/loss detection.
 - AI hunts around successful hits and otherwise searches using a checkerboard pattern.
 - D-pad / left stick moves the target; Cross fires; Circle returns to the menu.
+- L enlarges the opponent field; R enlarges your own field. Press the same shoulder again to restore both fields; the opposite shoulder switches focus.
+- Rear touch panel is disabled to prevent accidental input; front touchscreen remains active.
 - Manual fleet placement with live legal/illegal preview, horizontal/vertical rotation, and auto-fill for remaining ships.
 - Front touchscreen can place a ship or select a target cell.
 - Native synthesized hit, miss, sinking, win and loss sounds, plus animated shot feedback.
@@ -65,7 +67,7 @@ The output package is `build/NavalStrikeVita.vpk`.
 - D-pad / left stick: navigate menus and move target cursor.
 - Cross: select menu item / fire / restart after game over.
 - Circle: return to menu.
-- Front touchscreen: select menu item or fire at a target cell.
+- Front touchscreen: select menu item or fire at a target cell. Rear touch panel is disabled.
 
 ## Planned work
 
