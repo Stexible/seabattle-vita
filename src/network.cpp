@@ -16,6 +16,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <thread>
+#include <mutex>
 #include <vector>
 
 namespace {
@@ -30,6 +31,7 @@ bool g_netModuleLoaded = false;
 bool g_netInitialized = false;
 bool g_netCtlInitialized = false;
 bool g_curlInitialized = false;
+std::mutex g_initMutex;
 
 size_t writeBody(char* data, size_t size, size_t count, void* userdata) {
     const size_t bytes = size * count;
@@ -74,6 +76,7 @@ int __wrap_fcntl(int, int command, ...) {
 namespace naval_net {
 
 bool initialize(std::string& error) {
+    std::lock_guard<std::mutex> initLock(g_initMutex);
     if (g_curlInitialized) return true;
 
     int result = sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
