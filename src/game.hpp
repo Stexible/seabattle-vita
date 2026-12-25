@@ -75,6 +75,7 @@ public:
     int playerMineBonusTurns() const { return playerMineBonusTurns_; }
     int aiMineBonusTurns() const { return aiMineBonusTurns_; }
     bool playerMine(Cell cell) const { return player_.mines.count(key(cell)) != 0; }
+    bool enemyMine(Cell cell) const { return enemy_.mines.count(key(cell)) != 0; }
     bool playerCrater(Cell cell) const { return player_.craters.count(key(cell)) != 0; }
     bool enemyCrater(Cell cell) const { return enemy_.craters.count(key(cell)) != 0; }
     bool placePlayerMine(Cell cell) {
