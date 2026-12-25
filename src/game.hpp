@@ -637,7 +637,10 @@ private:
         std::shuffle(options.begin(), options.end(), rng_);
         for (const Candidate& option : options) {
             Ship ship;
-            ship.id = std::to_string(shipSize) + "_" + std::to_string(board.ships.size() + index);
+            int sameSizeIndex = 0;
+            for (const Ship& placed : board.ships)
+                if (placed.size == shipSize) ++sameSizeIndex;
+            ship.id = std::to_string(shipSize) + "_" + std::to_string(sameSizeIndex);
             ship.size = shipSize;
             for (int i=0; i<shipSize; ++i) {
                 Cell p = option.horizontal ? Cell{option.row,option.col+i}
