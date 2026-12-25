@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <stdio.h>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -62,7 +63,7 @@ inline bool save(const Settings& settings) {
     const bool written =
         std::fprintf(file, "NSV1\n%d\n%d\n%s\n%s\n",
                      volume, language, nickname.c_str(), cookie.c_str()) > 0;
-    const bool synced = written && std::fflush(file) == 0 && fsync(fileno(file)) == 0;
+    const bool synced = written && std::fflush(file) == 0 && fsync(::fileno(file)) == 0;
     const bool closed = std::fclose(file) == 0;
     if (!synced || !closed) {
         std::remove(path);
