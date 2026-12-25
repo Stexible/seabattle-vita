@@ -110,7 +110,9 @@ target_link_libraries(navalstrike PRIVATE
     png
     z
     bz2
-    ScePthread_stub
+    -Wl,--whole-archive
+    pthread
+    -Wl,--no-whole-archive
 )
 
 vita_create_self(eboot.bin navalstrike)
